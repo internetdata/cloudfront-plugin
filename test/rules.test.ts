@@ -95,7 +95,7 @@ describe('settings', () => {
             assert.equal(isAllowed(s, ip, '/'), false, ip);
         }
         assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/stripe'), true);
-        for (const path of ['/webhook', '/webhooks/../admin', '/webhooks/..%2Fadmin', '/webhooks/%2e%2e/admin', '/webhooks/..\\admin']) {
+        for (const path of ['/webhook', '/webhooks/../admin', '/webhooks/..%2Fadmin', '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
         }
         assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/a.b..c'), true);

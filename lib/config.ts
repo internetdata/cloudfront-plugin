@@ -117,8 +117,9 @@ export function parseSettings(env: Env): Parsed {
     };
 }
 
-// What a server can read as a step up or a separator: `/webhooks/..%2Fadmin` is `/admin` to many.
-const EVASIVE = /(?:^|[/\\])\.\.?(?:[/\\]|$)|\\|%2f|%5c|%2e/i;
+// What a server can read as a step up or a separator: `/webhooks/..%2Fadmin` is `/admin` to many, and `/webhooks/..;/admin`
+// to Java's, which read a part up to its first semicolon.
+const EVASIVE = /(?:^|[/\\])\.\.?(?:[/\\;]|$)|\\|%2f|%3b|%5c|%2e/i;
 
 /** Whether `ALLOW_IPS` or `ALLOW_PATHS` keeps this request from being looked up. */
 export function isAllowed(settings: Settings, ip: string | undefined, path: string): boolean {
