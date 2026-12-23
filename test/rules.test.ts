@@ -194,6 +194,15 @@ describe('rules', () => {
         assert.deepEqual([found.matched, found.signals, found.exempt], [false, [], 'verified-bot']);
     });
 
+    test('name the rules that can refuse a search engine, where the plan names no bots', async () => {
+        const { bot: _, ...nameless } = PAID;
+        for (const env of [{ BLOCK: 'hosting' }, { ALLOW_COUNTRIES: 'NL' }]) {
+            assert.match((await verdict(nameless, env)).warnings.join(), /which crawlers are genuine.*ALLOW_IPS/);
+            assert.deepEqual((await verdict(PAID, env)).warnings, []);
+        }
+        assert.deepEqual((await verdict(nameless, { BLOCK: 'vpn', BLOCK_COUNTRIES: 'CU' })).warnings, []);
+    });
+
     test('let a visitor through when the lookup fails, unless FAIL_CLOSED, and say why', () => {
         const failed = (kind: 'unauthorized' | 'quota_exceeded'): Lookup => (
             { ip: '185.65.134.1', error: new InternetDataError(kind, 'no such key'), blocked: false }

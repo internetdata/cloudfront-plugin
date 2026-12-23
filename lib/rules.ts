@@ -19,9 +19,10 @@ export interface Verdict {
 }
 
 /**
- * Judge one visitor's lookup against the settings. `warn` hears of a lookup that failed, and of a rule on a field
- * the answer lacks because your plan doesn't include it, which never matches. A bot whose operator vouches for its address is never refused
- * for where it comes from: search engines crawl from hosting networks, and from one country.
+ * Judge one visitor's lookup against the settings. `warn` hears of a lookup that failed, and of a rule on a field the
+ * answer lacks because your plan doesn't include it, which never matches. A bot whose operator vouches for its address
+ * is never refused for where it comes from: search engines crawl from hosting networks, and from one country. Where the
+ * plan doesn't say who they are, `warn` hears of a rule that can catch them.
  */
 export function judge(lookup: Lookup, settings: Settings, warn: (message: string) => void): Verdict {
     const result = lookup.result;
@@ -33,6 +34,11 @@ export function judge(lookup: Lookup, settings: Settings, warn: (message: string
         return settings.failClosed
             ? { matched: true, signals: ['unavailable'] }
             : { matched: false, signals: [] };
+    }
+    if (result.isBogon !== true && result.bot === undefined
+        && (settings.block.includes('hosting') || settings.allowCountries.length > 0)) {
+        warn('your plan\'s answers don\'t say which crawlers are genuine, so BLOCK\'s hosting and ALLOW_COUNTRIES can '
+            + 'refuse a search engine: name its ranges in ALLOW_IPS');
     }
     const signals: string[] = [];
     for (const signal of settings.block) {

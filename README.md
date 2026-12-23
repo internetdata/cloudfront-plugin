@@ -59,17 +59,17 @@ Out of the box no one is refused. Your key and every setting are one secret in A
 | `tor` | Any Tor node | a free key |
 | `relay` | iCloud Private Relay and company web gateways, mostly ordinary people | a free key |
 | `vpn` | Commercial and self-hosted VPN servers | a paid plan |
-| `pubproxy` | Open proxies anyone can connect through | a paid plan |
-| `resproxy` | Home connections rented out as proxies | a paid plan |
-| `mobproxy` | Phone connections rented out as proxies | a paid plan |
-| `dcproxy` | Proxies running in datacenters | a paid plan |
-| `ispproxy` | Datacenter proxies on an internet provider's address space | a paid plan |
+| `pubproxy` | Open proxies anyone can connect through | a paid plan that includes it |
+| `resproxy` | Home connections rented out as proxies | a paid plan that includes it |
+| `mobproxy` | Phone connections rented out as proxies | a paid plan that includes it |
+| `dcproxy` | Proxies running in datacenters | a paid plan that includes it |
+| `ispproxy` | Datacenter proxies on an internet provider's address space | a paid plan that includes it |
 | `hosting` | Servers at hosting and cloud providers | a paid plan |
-| `smtp` | Addresses that run a mail server | a paid plan |
+| `smtp` | Addresses that run a mail server | a paid plan that includes it |
 
-Country and network rules work on a free key, and company rules need [a paid plan](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cloudfront-plugin), at the volume you need. A rule on something your plan doesn't answer never matches, and the function logs that.
+Country and network rules work on a free key, and company rules on a paid plan that includes the company, at the volume you need. The [pricing page](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cloudfront-plugin) says which plan answers what. A rule on something your plan doesn't answer never matches, and the function logs that.
 
-On a paid plan, a crawler whose operator vouches for its address, such as Googlebot, is never refused. A privacy relay is judged as a relay alone, even where it runs on a hosting network.
+A crawler whose operator vouches for its address, such as Googlebot, is never refused, where your plan answers `bot`. Without that, let the ranges your search engines publish through with `ALLOW_IPS` before you act on `hosting` or let in only some countries. The log reminds you once. A privacy relay is judged as a relay alone, even where it runs on a hosting network.
 
 ## Costs and failures
 
