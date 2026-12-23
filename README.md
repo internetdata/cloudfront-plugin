@@ -24,7 +24,17 @@ The function runs on every request once CloudFront has deployed the change, a fe
 Every request that reaches your origin carries the visitor in the `X-InternetData` header, as JSON. The function deletes any copy a visitor sends, so your origin can trust it, as long as CloudFront is the only way in.
 
 ```json
-{"ip":"185.65.134.1","matched":true,"signals":["vpn"],"result":{"ip":"185.65.134.1","is_vpn":true,"location":{"country":"NL","city":"Amsterdam"},"asn":{"asn":39351,"name":"31173 Services AB"}}}
+{
+  "ip": "185.65.134.1",
+  "matched": true,
+  "signals": ["vpn"],
+  "result": {
+    "ip": "185.65.134.1",
+    "is_vpn": true,
+    "location": { "country": "NL", "city": "Amsterdam" },
+    "asn": { "asn": 39351, "name": "31173 Services AB" }
+  }
+}
 ```
 
 `result` is the API's answer with the fields your plan includes, and a field it doesn't include is absent, never `false`. `matched` says whether the visitor matched your rules, and `signals` which ones. `exempt` is `verified-bot` for a crawler let through, and `error` says why a lookup failed.
