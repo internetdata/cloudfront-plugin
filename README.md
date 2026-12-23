@@ -12,9 +12,9 @@ AWS WAF labels an address as a VPN, a proxy or a hosting network, for rules in y
 [![Launch Stack](https://s3.amazonaws.com/cloudformation-examples/cloudformation-launch-stack.png)](https://console.aws.amazon.com/lambda/home?region=us-east-1#/create/app?applicationId=arn:aws:serverlessrepo:us-east-1:702406389140:applications/internetdata-cloudfront)
 
 1. Create a free API key, with no card, in the [InternetData console](https://app.internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=cloudfront-plugin).
-2. Click **Launch Stack** above, which opens the app in the AWS Serverless Application Repository. Paste the key, tick the box that lets the app create its IAM role, and select **Deploy**. CloudFront takes functions from US East (N. Virginia) alone, so keep that region.
-3. Once it's deployed, open the stack in CloudFormation, then **Outputs**, and copy `FunctionVersion`.
-4. In CloudFront, open your distribution, then **Behaviors**, and edit the behavior that serves your site. Under **Function associations**, set **Viewer request** to **Lambda@Edge** and paste the ARN.
+2. Click **Launch Stack** above, which opens the app in the AWS Serverless Application Repository. Tick the box that lets the app create its IAM role, and select **Deploy**. CloudFront takes functions from US East (N. Virginia) alone, so keep that region.
+3. Once it's deployed, open the stack in CloudFormation, then **Outputs**. Open the `SettingsSecret` link, select **Retrieve secret value**, then **Edit**, and paste your key beside `INTERNETDATA_API_KEY`.
+4. Copy `FunctionVersion` from the same outputs. In CloudFront, open your distribution, then **Behaviors**, and edit the behavior that serves your pages. Under **Function associations**, set **Viewer request** to **Lambda@Edge** and paste the ARN.
 5. In the same behavior, choose an origin request policy that forwards the visitor's headers, such as **AllViewer**, or **AllViewerExceptHostHeader** for an API Gateway or function URL origin. Without one, CloudFront keeps the visitor's record to itself.
 
 The function runs on every request once CloudFront has deployed the change, a few minutes later.
@@ -33,7 +33,7 @@ CloudFront answers from its cache without asking your origin, so a page that rea
 
 ## Settings
 
-Out of the box no one is refused. The settings are one secret in AWS Secrets Manager, in US East (N. Virginia), named as the stack is. The stack's `SettingsSecret` output links it. Select **Retrieve secret value**, then **Edit**, and a change takes effect within five minutes, with nothing to deploy.
+Out of the box no one is refused. Your key and every setting are one secret in AWS Secrets Manager, the one the stack's `SettingsSecret` output links. Edit it there: a change takes effect within five minutes, with nothing to deploy.
 
 | Key | Default | What it does |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Out of the box no one is refused. The settings are one secret in AWS Secrets Man
 | `BLOCK_COUNTRIES` | | Countries to act on, as two-letter codes, such as `CU, IR, KP` |
 | `ALLOW_COUNTRIES` | | The only countries to let through; set this or `BLOCK_COUNTRIES` |
 | `BLOCK_ASNS` | | Networks to act on by AS number, such as `AS9009, AS14061` |
-| `BLOCK_COMPANIES` | | Companies to act on by domain or full name, such as `example.com, Example Hosting Inc` |
+| `BLOCK_COMPANIES` | | Companies to act on by domain or full name, separated by semicolons, such as `example.com; Example Hosting, Inc.` |
 | `ACTION` | `block` | `block` answers a visitor who matches with a `403`; `log` lets them through marked |
 | `ALLOW_IPS` | | Addresses and ranges never looked up, such as `203.0.113.7, 2001:db8::/32` |
 | `ALLOW_PATHS` | | Path prefixes never looked up, such as `/webhooks/, /api/health` |
@@ -73,13 +73,13 @@ On a paid plan, a crawler whose operator vouches for its address, such as Google
 
 ## Costs and failures
 
-Static files are never looked up, and each copy of the function keeps an address's answer for an hour. AWS charges for the function's requests and running time and for the secret.
+Each copy of the function keeps an address's answer for an hour. CloudFront runs many copies at once, and each looks an address up for itself, so give your static files a behavior of their own without the function, for a path such as `/assets/*`. AWS charges for the function's requests and running time and for the secret.
 
-If the API doesn't answer within `TIMEOUT_MS`, or your quota is used up, the visitor goes through and the header says why, unless `FAIL_CLOSED` is `true`. CloudFront gives the function 5 seconds in all, so keep `TIMEOUT_MS` under 3000. A setting that's wrong stops the function checking anyone until it's fixed, and its log names it. Lambda@Edge logs to CloudWatch in the region nearest the visitor, under `/aws/lambda/us-east-1.<the stack's name>`.
+If the API doesn't answer within `TIMEOUT_MS`, or your quota is used up, the visitor goes through and the header says why, unless `FAIL_CLOSED` is `true`. CloudFront gives the function 5 seconds in all, so a lookup never runs past 4.5 seconds, whatever `TIMEOUT_MS` says. A setting that's wrong stops the function checking anyone until it's fixed, and its log names it. Lambda@Edge logs to CloudWatch in the region nearest the visitor, under `/aws/lambda/us-east-1.<the stack's name>`.
 
 ## Updating
 
-Launch the newest version from the Serverless Application Repository with the same application name, which keeps your settings, then paste the new `FunctionVersion` into the behavior.
+Launch the newest version from the Serverless Application Repository with the same application name, then paste the new `FunctionVersion` into the behavior. Your key and settings stay as they are.
 
 To remove it, take the function out of every behavior first. AWS deletes its copies at the edge within a few hours, and only then lets you delete the stack.
 

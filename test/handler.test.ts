@@ -9,7 +9,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 
 import type { CloudFrontRequest, CloudFrontRequestEvent, CloudFrontRequestResult, CloudFrontResultResponse } from 'aws-lambda';
 
-type Handler = (event: CloudFrontRequestEvent) => Promise<CloudFrontRequestResult>;
+type Handler = (event: CloudFrontRequestEvent, context?: object) => Promise<CloudFrontRequestResult>;
 type Answer = Record<string, unknown>;
 
 const PAID = JSON.parse(readFileSync(new URL('./fixtures/paid.json', import.meta.url), 'utf8')) as Answer;
@@ -85,7 +85,8 @@ const built = require.resolve('../dist/index.cjs');
 function deploy(settings: Record<string, string> = {}): Handler {
     secret = JSON.stringify({ INTERNETDATA_API_KEY: 'test-key', INTERNETDATA_BASE_URL: url(1), ...settings });
     delete require.cache[built];
-    return (require(built) as { handler: Handler }).handler;
+    const { handler } = require(built) as { handler: Handler };
+    return (event, context = { getRemainingTimeInMillis: () => 5000 }) => handler(event, context);
 }
 
 function request(ip: string, headers: Record<string, string> = {}, uri = '/'): CloudFrontRequestEvent {
@@ -126,11 +127,21 @@ describe('the viewer request', () => {
         assert.match(logged.join('\n'), /"internetdata":"block","ip":"185\.65\.134\.1","signals":\["vpn"\]/);
     });
 
-    test('looks no one up for a static file or an allowed path', async () => {
-        const handler = deploy({ ALLOW_PATHS: '/health' });
-        assert.equal(record(await handler(request(VPN, { 'x-internetdata': '{}' }, '/logo.svg'))), undefined);
-        assert.equal(record(await handler(request(VPN, {}, '/health'))), undefined);
-        assert.equal(lookups.length, 0);
+    test('checks a path that only looks like a file, and none that is allowed', async () => {
+        const handler = deploy({ ALLOW_PATHS: '/health', BLOCK: 'vpn' });
+        assert.equal((await handler(request(VPN, {}, '/index.php/x.css')) as CloudFrontResultResponse).status, '403');
+        lookups = [];
+        const allowed = await handler(request(VPN, { 'x-internetdata': '{}', X_InternetData: '{}' }, '/health')) as CloudFrontRequest;
+        assert.deepEqual([Object.keys(allowed.headers), lookups.length], [[], 0]);
+    });
+
+    test('answers in the time CloudFront gives, whatever TIMEOUT_MS says', async () => {
+        answer = () => undefined;
+        const handler = deploy({ TIMEOUT_MS: '30000' });
+        const started = Date.now();
+        const visitor = record(await handler(request(VPN), { getRemainingTimeInMillis: () => 700 }));
+        assert.equal(visitor?.['error'], 'network');
+        assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
     });
 
     test('lets a visitor through when the lookup fails, and says why', async () => {

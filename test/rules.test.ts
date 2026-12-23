@@ -7,8 +7,9 @@ import { InternetData, InternetDataError } from '@internetdata/internetdata';
 import type { Lookup } from '@internetdata/internetdata/middleware';
 
 import { inRanges, parseRange } from '../lib/address.ts';
+import { resting } from '../lib/client.ts';
 import { isAllowed, parseSettings, type Env, type Settings } from '../lib/config.ts';
-import { headerValue, readVisitor, visitorRecord } from '../lib/record.ts';
+import { headerValue, readVisitor, visitorRecord, withoutRecord } from '../lib/record.ts';
 import { refusal } from '../lib/refusal.ts';
 import { judge } from '../lib/rules.ts';
 
@@ -52,7 +53,7 @@ describe('settings', () => {
     test('read lists in any spacing and case', () => {
         const s = settings({
             BLOCK: ' VPN,tor  hosting ', BLOCK_COUNTRIES: 'cu, IR', BLOCK_ASNS: 'AS9009, 14061 as9009',
-            BLOCK_COMPANIES: 'example.com, Example Hosting Inc ,', ACTION: 'LOG', FAIL_CLOSED: 'True',
+            BLOCK_COMPANIES: 'example.com; Example Hosting Inc ;', ACTION: 'LOG', FAIL_CLOSED: 'True',
         });
         assert.deepEqual(s.block, ['vpn', 'tor', 'hosting']);
         assert.deepEqual(s.blockCountries, ['CU', 'IR']);
@@ -64,7 +65,10 @@ describe('settings', () => {
     test('name each value that is wrong', () => {
         assert.match(problems({ INTERNETDATA_API_KEY: '' }).join(), /^INTERNETDATA_API_KEY is not set$/);
         assert.match(problems({ BLOCK: 'vpn,proxy' }).join(), /^BLOCK names "proxy"/);
+        assert.match(problems({ INTERNETDATA_API_KEY: '\u201ckey\u201d' }).join(), /^INTERNETDATA_API_KEY holds a character/);
         assert.match(problems({ BLOCK_COUNTRIES: 'Cuba' }).join(), /^BLOCK_COUNTRIES names "Cuba"/);
+        assert.match(problems({ ALLOW_COUNTRIES: 'uk' }).join(), /^ALLOW_COUNTRIES names "uk".*: Britain's is GB$/);
+        assert.match(problems({ BLOCK_COMPANIES: 'example.com, Example Inc' }).join(), /separate each company with a semicolon$/);
         assert.match(problems({ BLOCK_ASNS: 'AS0' }).join(), /^BLOCK_ASNS names "AS0"/);
         assert.match(problems({ BLOCK_ASNS: '4294967296' }).join(), /^BLOCK_ASNS names/);
         assert.match(problems({ ACTION: 'challenge' }).join(), /^ACTION is "challenge", not block or log$/);
@@ -73,6 +77,13 @@ describe('settings', () => {
         assert.match(problems({ TIMEOUT_MS: '5' }).join(), /^TIMEOUT_MS is "5"/);
         assert.match(problems({ BLOCK_COUNTRIES: 'CU', ALLOW_COUNTRIES: 'US' }).join(), /both set/);
         assert.equal(problems({ BLOCK: 'x', ACTION: 'y' }).length, 2);
+    });
+
+    test('take a company whose name holds a comma', () => {
+        const named = (text: string) => settings({ BLOCK_COMPANIES: text }).blockCompanies;
+        assert.deepEqual(named('Example Hosting, Inc.'), ['Example Hosting, Inc.']);
+        assert.deepEqual(named('example.com; Example Hosting, Inc. ;example.net'), ['example.com', 'Example Hosting, Inc.', 'example.net']);
+        assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
     });
 
     test('leave listed addresses, ranges and paths alone', () => {
@@ -84,7 +95,10 @@ describe('settings', () => {
             assert.equal(isAllowed(s, ip, '/'), false, ip);
         }
         assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/stripe'), true);
-        assert.equal(isAllowed(s, '203.0.113.8', '/webhook'), false);
+        for (const path of ['/webhook', '/webhooks/../admin', '/webhooks/..%2Fadmin', '/webhooks/%2e%2e/admin', '/webhooks/..\\admin']) {
+            assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
+        }
+        assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/a.b..c'), true);
     });
 });
 
@@ -204,7 +218,39 @@ describe('rules', () => {
     });
 });
 
+describe('lookups', () => {
+    test('rest once three in a row found no API, and start again when they find it', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: 0 });
+        const down = new InternetDataError('network', 'down');
+        let asked = 0;
+        let next: Lookup = { ip: '185.65.134.1', error: down, blocked: false };
+        const lookUp = resting((_: string) => {
+            asked++;
+            return Promise.resolve(next);
+        });
+        for (let i = 0; i < 5; i++) {
+            assert.equal((await lookUp('185.65.134.1'))?.error, down);
+        }
+        assert.equal(asked, 3);
+        t.mock.timers.tick(30_001);
+        await lookUp('185.65.134.1');
+        await lookUp('185.65.134.1');
+        assert.equal(asked, 4, 'one visitor asks again after a rest');
+        t.mock.timers.tick(30_001);
+        next = { ip: '185.65.134.1', error: new InternetDataError('quota_exceeded', 'spent'), blocked: false };
+        for (let i = 0; i < 5; i++) {
+            await lookUp('185.65.134.1');
+        }
+        assert.equal(asked, 9, 'an answer, a refusal included, is no outage');
+    });
+});
+
 describe('the header', () => {
+    test('takes the place of any a visitor sent, spelled as a server might read it', () => {
+        const sent = new Headers({ 'X-InternetData': 'a', 'X_InternetData': 'b', 'x-internetdata-note': 'c', accept: '*/*' });
+        assert.deepEqual([...withoutRecord(sent).keys()], ['accept', 'x-internetdata-note']);
+    });
+
     test('carries the answer as served, in ASCII alone', async () => {
         const answer = { ...PAID, location: { ...PAID['location'] as Answer, city: 'S\u00e3o Paulo' } };
         const value = headerValue(visitorRecord(await answered(answer), { matched: true, signals: ['vpn'] }));

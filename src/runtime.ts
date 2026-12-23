@@ -1,8 +1,8 @@
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { createCore, type Core } from '@internetdata/internetdata/middleware';
+import { createCore, type Lookup } from '@internetdata/internetdata/middleware';
 import * as z from 'zod/mini';
 
-import { createClient, onceEach } from '../lib/client.ts';
+import { createClient, onceEach, resting } from '../lib/client.ts';
 import { parseSettings, type Settings } from '../lib/config.ts';
 
 const USER_AGENT = 'internetdata-cloudfront/1.0.0';
@@ -13,13 +13,16 @@ const REGION = 'us-east-1';
 const FRESH_MS = 5 * 60 * 1000;
 // Long enough that a secret that can't be read doesn't hold up every request while it can't.
 const RETRY_MS = 30 * 1000;
+const SECRET_MS = 1500;
+// As many answers as fit well inside the function's 128 MB, the longest a paid plan's.
+const ANSWERS = 1000;
 
 export const warn = onceEach((message) => console.warn(message));
 
 export interface Runtime {
     settings?: Settings;
-    /** Looks up an address. Its client holds the answers this copy of the function has seen. */
-    core?: Core<string>;
+    /** Looks up an address, from what this copy of the function has seen where it can. */
+    lookUp?: (address: string) => Promise<Lookup | undefined>;
 }
 
 interface Kept {
@@ -57,10 +60,11 @@ export async function currentRuntime(): Promise<Runtime> {
 
 async function readSecret(): Promise<string> {
     const name = (process.env['AWS_LAMBDA_FUNCTION_NAME'] ?? '').replace(/^us-east-1\./, '');
-    secrets ??= new SecretsManagerClient({
-        region: REGION, maxAttempts: 1, requestHandler: { connectionTimeout: 1000, requestTimeout: 1500 },
+    secrets ??= new SecretsManagerClient({ region: REGION, maxAttempts: 1 });
+    // The client's own request timeout only logs, so the call is ended from here.
+    const answer = await secrets.send(new GetSecretValueCommand({ SecretId: name }), {
+        abortSignal: AbortSignal.timeout(SECRET_MS),
     });
-    const answer = await secrets.send(new GetSecretValueCommand({ SecretId: name }));
     return answer.SecretString ?? '';
 }
 
@@ -78,9 +82,8 @@ function runtimeFor(secret: string): Runtime {
         return {};
     }
     const settings = parsed.settings;
-    const client = createClient(settings, USER_AGENT);
-    return {
-        settings: settings,
-        core: createCore<string>({ client: client, timeoutMs: settings.timeoutMs, retries: 0 }, (address) => address),
-    };
+    const core = createCore<string>({
+        client: createClient(settings, USER_AGENT, ANSWERS), timeoutMs: settings.timeoutMs, retries: 0,
+    }, (address) => address);
+    return { settings: settings, lookUp: resting((address) => core.evaluate(address)) };
 }

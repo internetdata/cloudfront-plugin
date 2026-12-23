@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 
 import { inRanges, parseRange, type Range } from './address.ts';
+import { isCountry } from './countries.ts';
 
 /** What `BLOCK` can name: each is one flag of a lookup answer. */
 export const SIGNALS = [
@@ -40,7 +41,13 @@ export interface Settings {
 export type Parsed = { ok: true; settings: Settings } | { ok: false; problems: string[] };
 
 const schema = z.object({
-    INTERNETDATA_API_KEY: field((v, fail) => (v === '' ? fail('is not set') : v)),
+    INTERNETDATA_API_KEY: field((v, fail) => {
+        if (v === '') {
+            return fail('is not set');
+        }
+        // A key copied out of a document can bring a curly quote or an invisible space along.
+        return /^[!-~]+$/.test(v) ? v : fail('holds a character no key has: copy it again from the console');
+    }),
     INTERNETDATA_BASE_URL: field((v, fail) => {
         if (v === '') {
             return undefined;
@@ -57,7 +64,7 @@ const schema = z.object({
         const asn = Number(/^(?:AS)?(\d{1,10})$/i.exec(e)?.[1]);
         return asn >= 1 && asn <= 4_294_967_295 ? asn : fail(`names "${e}", which is not an AS number like AS9009`);
     })),
-    BLOCK_COMPANIES: field((v) => v.split(',').map((e) => e.trim()).filter((e) => e !== '')),
+    BLOCK_COMPANIES: companies(),
     ACTION: field((v, fail) => {
         const action = ACTIONS.find((a) => a === (v.toLowerCase() || 'block'));
         return action ?? fail(`is "${v}", not ${ACTIONS.join(' or ')}`);
@@ -110,9 +117,12 @@ export function parseSettings(env: Env): Parsed {
     };
 }
 
+// What a server can read as a step up or a separator: `/webhooks/..%2Fadmin` is `/admin` to many.
+const EVASIVE = /(?:^|[/\\])\.\.?(?:[/\\]|$)|\\|%2f|%5c|%2e/i;
+
 /** Whether `ALLOW_IPS` or `ALLOW_PATHS` keeps this request from being looked up. */
 export function isAllowed(settings: Settings, ip: string | undefined, path: string): boolean {
-    return settings.allowPaths.some((prefix) => path.startsWith(prefix))
+    return (settings.allowPaths.some((prefix) => path.startsWith(prefix)) && !EVASIVE.test(path))
         || (ip !== undefined && inRanges(ip, settings.allowIps));
 }
 
@@ -130,7 +140,22 @@ function field<T>(parse: (value: string, fail: (message: string) => never) => T)
 function countries() {
     return field((v, fail) => split(v).map((e) => {
         const code = e.toUpperCase();
-        return /^[A-Z]{2}$/.test(code) ? code : fail(`names "${e}", which is not a two-letter country code`);
+        if (isCountry(code)) {
+            return code;
+        }
+        return fail(`names "${e}", which is not a two-letter country code${code === 'UK' ? ': Britain\'s is GB' : ''}`);
+    }));
+}
+
+// Domains and names, separated by semicolons, since a name can hold a comma. Domains alone can take commas too.
+function companies() {
+    return field((v, fail) => v.split(';').flatMap((entry) => {
+        const parts = entry.split(',').map((part) => part.trim()).filter((part) => part !== '');
+        const domains = parts.filter((part) => /^[^\s.]+(?:\.[^\s.]+)+$/.test(part)).length;
+        if (parts.length < 2 || domains === parts.length) {
+            return parts;
+        }
+        return domains === 0 ? [entry.trim()] : fail(`names "${entry.trim()}": separate each company with a semicolon`);
     }));
 }
 

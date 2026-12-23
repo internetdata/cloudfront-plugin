@@ -1,21 +1,27 @@
-import type { CloudFrontRequest, CloudFrontRequestEvent, CloudFrontRequestResult, CloudFrontResultResponse } from 'aws-lambda';
+import type {
+    CloudFrontRequest, CloudFrontRequestEvent, CloudFrontRequestResult, CloudFrontResultResponse, Context,
+} from 'aws-lambda';
+
+import { InternetDataError } from '@internetdata/internetdata';
+import type { Lookup } from '@internetdata/internetdata/middleware';
 
 import { isAllowed } from '../lib/config.ts';
-import { RECORD_HEADER, headerValue, visitorRecord } from '../lib/record.ts';
+import { RECORD_HEADER, headerValue, isRecordHeader, visitorRecord } from '../lib/record.ts';
 import { refusal } from '../lib/refusal.ts';
 import { judge } from '../lib/rules.ts';
 import { currentRuntime, warn } from './runtime.ts';
 
-// What a page loads by the dozen. A visitor refused the page gets nothing from these alone.
-const STATIC = /\.(?:avif|css|gif|ico|jpe?g|js|map|mp4|otf|png|svg|ttf|txt|webm|webp|woff2?|xml)$/i;
+// What is left of CloudFront's 5 seconds to answer in, once a lookup has to have ended.
+const SPARE_MS = 500;
 
 /** CloudFront's viewer request: looks the visitor up, refuses one your rules match, and tags the rest for your origin. */
-export async function handler(event: CloudFrontRequestEvent): Promise<CloudFrontRequestResult> {
+export async function handler(
+    event: CloudFrontRequestEvent, context: Pick<Context, 'getRemainingTimeInMillis'>,
+): Promise<CloudFrontRequestResult> {
     const request = event.Records[0]!.cf.request;
-    // Any copy of the header a visitor sent goes first, which is what lets your origin trust it.
-    delete request.headers[RECORD_HEADER];
+    request.headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !isRecordHeader(name)));
     try {
-        return await check(request) ?? request;
+        return await check(request, context) ?? request;
     } catch (err) {
         // A failure of our own never takes your site down.
         console.error('[internetdata] letting a request through after an error:', err);
@@ -24,15 +30,14 @@ export async function handler(event: CloudFrontRequestEvent): Promise<CloudFront
 }
 
 // The refusal of a visitor your rules match. For any other, the record goes on the request's headers.
-async function check(request: CloudFrontRequest): Promise<CloudFrontResultResponse | undefined> {
-    if (STATIC.test(request.uri)) {
+async function check(
+    request: CloudFrontRequest, context: Pick<Context, 'getRemainingTimeInMillis'>,
+): Promise<CloudFrontResultResponse | undefined> {
+    const { settings, lookUp } = await currentRuntime();
+    if (settings === undefined || lookUp === undefined || isAllowed(settings, request.clientIp, request.uri)) {
         return undefined;
     }
-    const { settings, core } = await currentRuntime();
-    if (settings === undefined || core === undefined || isAllowed(settings, request.clientIp, request.uri)) {
-        return undefined;
-    }
-    const lookup = await core.evaluate(request.clientIp) ?? { blocked: false };
+    const lookup = await within(context.getRemainingTimeInMillis() - SPARE_MS, lookUp(request.clientIp));
     const verdict = judge(lookup, settings, warn);
     if (verdict.matched) {
         console.log(JSON.stringify({
@@ -54,4 +59,20 @@ async function check(request: CloudFrontRequest): Promise<CloudFrontResultRespon
         request.headers[RECORD_HEADER] = [{ key: 'X-InternetData', value: headerValue(visitorRecord(lookup, verdict)) }];
     }
     return undefined;
+}
+
+// CloudFront answers a function that runs past its time with an error, so a lookup ends before that, whatever TIMEOUT_MS
+// says.
+async function within(ms: number, lookup: Promise<Lookup | undefined>): Promise<Lookup> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Lookup>((resolve) => {
+        timer = setTimeout(() => {
+            resolve({ error: new InternetDataError('network', 'no answer in the time CloudFront gives'), blocked: false });
+        }, Math.max(ms, 0));
+    });
+    try {
+        return await Promise.race([lookup, late]) ?? { blocked: false };
+    } finally {
+        clearTimeout(timer);
+    }
 }
