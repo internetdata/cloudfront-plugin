@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Looks up every visitor to a CloudFront distribution with the InternetData API, and tags or blocks them by country, network, company and privacy signals.
+
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: internetdata-cloudfront
+    Description: Looks up every visitor to a CloudFront distribution with the InternetData API, and tags or blocks them by country, network, company, VPN, proxy and Tor.
+    Author: internetdata
+    SpdxLicenseId: MIT
+    LicenseUrl: LICENSE
+    ReadmeUrl: README.md
+    Labels: [cloudfront, lambda-edge, ip-geolocation, geoblocking, vpn-detection, proxy-detection, tor, asn, ip-intelligence, security]
+    HomePageUrl: https://github.com/internetdata/cloudfront-plugin
+    SemanticVersion: 1.0.0
+    SourceCodeUrl: https://github.com/internetdata/cloudfront-plugin
+
+Parameters:
+  ApiKey:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[A-Za-z0-9._-]+'
+    ConstraintDescription: is a key from app.internetdata.io
+    Description: Your InternetData API key, from app.internetdata.io, free, with no card.
+
+Rules:
+  InUsEast1:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', us-east-1]
+        AssertDescription: CloudFront takes Lambda@Edge functions from US East (N. Virginia) alone, so deploy this in us-east-1.
+
+Resources:
+  # Every setting, which the function reads again every five minutes: README.md, Settings, says what each does.
+  Settings:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Ref AWS::StackName
+      Description: The settings of the InternetData function on CloudFront. A change takes effect within five minutes.
+      SecretString: !Sub >-
+        {"INTERNETDATA_API_KEY":"${ApiKey}","BLOCK":"","BLOCK_COUNTRIES":"","ALLOW_COUNTRIES":"","BLOCK_ASNS":"",
+        "BLOCK_COMPANIES":"","ACTION":"block","ALLOW_IPS":"","ALLOW_PATHS":"","BLOCK_MESSAGE":"","FAIL_CLOSED":"false",
+        "FORWARD":"true","TIMEOUT_MS":"2500","CACHE_TTL":"3600"}
+
+  ViewerRequest:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Description: Looks up each visitor with the InternetData API before CloudFront answers them.
+      CodeUri: dist/
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      MemorySize: 128
+      # CloudFront's limit for a viewer request.
+      Timeout: 5
+      AutoPublishAlias: live
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRole
+            Principal:
+              Service: [lambda.amazonaws.com, edgelambda.amazonaws.com]
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref Settings
+
+Outputs:
+  FunctionVersion:
+    Description: The function version to add to your distribution's behaviors, as the viewer request.
+    Value: !Ref ViewerRequest.Version
+  SettingsSecret:
+    Description: The secret that holds the settings.
+    Value: !Sub https://us-east-1.console.aws.amazon.com/secretsmanager/secret?name=${AWS::StackName}&region=us-east-1
