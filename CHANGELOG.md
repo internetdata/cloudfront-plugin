@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.2 - 2026-12-24
+
+### Fixes
+
+- Go on judging an address whose answer is kept while the API is down, rather than letting it through ([`917aca2`](https://github.com/internetdata/cloudfront-plugin/commit/917aca2c5e445d310ba31fa0ec87c47470acae0f))
+- Name the visitor's address in the record and the log of a lookup that failed during an outage, and have one lookup try the API after each rest ([`917aca2`](https://github.com/internetdata/cloudfront-plugin/commit/917aca2c5e445d310ba31fa0ec87c47470acae0f))
+- Say in the log that a visitor was refused, not let through, when a lookup fails under `FAIL_CLOSED` ([`917aca2`](https://github.com/internetdata/cloudfront-plugin/commit/917aca2c5e445d310ba31fa0ec87c47470acae0f))
+- Take a company whose name holds a domain in `BLOCK_COMPANIES`, such as `Amazon.com, Inc.`, which stopped every check ([`917aca2`](https://github.com/internetdata/cloudfront-plugin/commit/917aca2c5e445d310ba31fa0ec87c47470acae0f))
+
 ## 1.0.1 - 2026-12-24
 
 ### Fixes
