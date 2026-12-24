@@ -7,6 +7,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 ### Fixes
 
 - Drop a visitor's own copy of the `X-InternetData` header when its name is spelled with a dot, which PHP reads as the same name ([`3c26878`](https://github.com/internetdata/cloudfront-plugin/commit/3c2687822e415e9b9224c1a3a0088ed31b49147f))
+- Stop holding each new visitor for the whole time limit in an outage where the API answers with an error page, or with headers alone ([`68c1942`](https://github.com/internetdata/cloudfront-plugin/commit/68c194291cd61b38c51b49a063904a55aa4c05a5))
 
 ## 1.0.2 - 2026-12-24
 
