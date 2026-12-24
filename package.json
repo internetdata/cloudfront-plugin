@@ -1,7 +1,7 @@
 {
     "name": "internetdata-cloudfront",
     "private": true,
-    "version": "1.0.2",
+    "version": "1.0.3",
     "description": "A Lambda@Edge function that looks up every visitor to a CloudFront distribution with the InternetData API, and tags or blocks them by country, network, company and privacy signals.",
     "type": "module",
     "license": "MIT",

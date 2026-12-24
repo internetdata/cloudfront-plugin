@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.3 - 2026-12-24
+
+### Fixes
+
+- Drop a visitor's own copy of the `X-InternetData` header when its name is spelled with a dot, which PHP reads as the same name ([`3c26878`](https://github.com/internetdata/cloudfront-plugin/commit/3c2687822e415e9b9224c1a3a0088ed31b49147f))
+
 ## 1.0.2 - 2026-12-24
 
 ### Fixes

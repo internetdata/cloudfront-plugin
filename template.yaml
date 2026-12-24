@@ -12,7 +12,7 @@ Metadata:
     ReadmeUrl: README.md
     Labels: [cloudfront, lambda-edge, ip-geolocation, geoblocking, vpn-detection, proxy-detection, tor, asn, ip-intelligence, security]
     HomePageUrl: https://github.com/internetdata/cloudfront-plugin
-    SemanticVersion: 1.0.2
+    SemanticVersion: 1.0.3
     SourceCodeUrl: https://github.com/internetdata/cloudfront-plugin
 
 Rules:
