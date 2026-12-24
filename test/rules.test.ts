@@ -260,6 +260,17 @@ describe('lookups', () => {
             assert.equal((await send('https://api.example/185.65.134.1')).status, 429);
         }
         assert.equal(sent, 10, 'an answer, a refusal included, is no outage');
+        next = () => Promise.resolve(new Response('<html>maintenance</html>'));
+        for (let i = 0; i < 3; i++) {
+            assert.equal(await (await send('https://api.example/185.65.134.1')).text(), '<html>maintenance</html>');
+        }
+        await assert.rejects(send('https://api.example/185.65.134.1'), 'an error page is an outage too');
+        t.mock.timers.tick(30_001);
+        next = () => Promise.resolve(new Response(new ReadableStream({ pull: (c) => c.error(new Error('cut off')) })));
+        for (let i = 0; i < 2; i++) {
+            await assert.rejects(send('https://api.example/185.65.134.1'));
+        }
+        assert.equal(sent, 14, 'and so are headers with no answer behind them');
     });
 
     test('while they rest, an address with a kept answer is still judged, and a failed one still named', async () => {

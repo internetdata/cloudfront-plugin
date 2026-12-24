@@ -49,12 +49,14 @@ export function resting(send: typeof fetch): typeof fetch {
         trying ||= probe;
         try {
             const response = await send(input, init);
-            if (response.status >= 500) {
+            // Read here, so an answer that stops after its headers, or is some error page's, counts as none.
+            const body = response.body === null ? null : await response.text();
+            if (response.status >= 500 || (response.ok && !isJson(body))) {
                 failed();
             } else {
                 failures = 0;
             }
-            return response;
+            return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
         } catch (err) {
             failed();
             throw err;
@@ -62,6 +64,15 @@ export function resting(send: typeof fetch): typeof fetch {
             trying &&= !probe;
         }
     };
+}
+
+function isJson(body: string | null): boolean {
+    try {
+        JSON.parse(body ?? '');
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /** A misconfiguration is the same on every request, so each message is said once per instance. */
