@@ -19,18 +19,14 @@ export interface Verdict {
 }
 
 /**
- * Judge one visitor's lookup against the settings. `warn` hears of a lookup that failed, and of a rule on a field the
- * answer lacks because your plan doesn't include it, which never matches. A bot whose operator vouches for its address
- * is never refused for where it comes from: search engines crawl from hosting networks, and from one country. Where the
- * plan doesn't say who they are, `warn` hears of a rule that can catch them.
+ * Judge one visitor's lookup against the settings. `warn` hears of a rule on a field the answer lacks because your plan
+ * doesn't include it, which never matches; a lookup that failed is the SDK's to log. A bot whose operator vouches for its
+ * address is never refused for where it comes from: search engines crawl from hosting networks, and from one country.
+ * Where the plan doesn't say who they are, `warn` hears of a rule that can catch them.
  */
 export function judge(lookup: Lookup, settings: Settings, warn: (message: string) => void): Verdict {
     const result = lookup.result;
     if (result === undefined) {
-        // A spent quota is the core's own to log.
-        if (lookup.error !== undefined && lookup.error.kind !== 'quota_exceeded') {
-            warn(`a lookup failed (${lookup.error.kind}): ${lookup.error.message}`);
-        }
         return settings.failClosed
             ? { matched: true, signals: ['unavailable'] }
             : { matched: false, signals: [] };
@@ -82,8 +78,14 @@ function matches(
     return matchesCondition(term, result);
 }
 
-// iCloud Private Relay and company gateways run on hosting networks, so a relay is judged as a relay alone.
+// Many addresses of iCloud Private Relay and company gateways are on hosting networks or seen in proxy pools as well, so
+// neither counts against a relay: `relay` alone says what becomes of its people.
+const NOT_FOR_RELAYS: ReadonlySet<Signal> = new Set(['hosting', 'pubproxy', 'resproxy', 'mobproxy', 'dcproxy', 'ispproxy']);
+
 function termFor(signal: Signal, result: Result): BlockCondition | null {
+    if (result.isRelay === true && NOT_FOR_RELAYS.has(signal)) {
+        return null;
+    }
     switch (signal) {
     case 'vpn':
         return { isVpn: true };
@@ -100,7 +102,7 @@ function termFor(signal: Signal, result: Result): BlockCondition | null {
     case 'ispproxy':
         return { isIspproxy: true };
     case 'hosting':
-        return result.isRelay === true ? null : { isHosting: true };
+        return { isHosting: true };
     case 'relay':
         return { isRelay: true };
     case 'smtp':

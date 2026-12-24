@@ -149,10 +149,15 @@ describe('rules', () => {
         }
     });
 
-    test('judge a privacy relay as a relay, never as the hosting network it runs on', async () => {
-        const relay = { ...PAID, is_vpn: false, is_relay: true, is_hosting: true };
-        assert.equal((await verdict(relay, { BLOCK: 'hosting' })).matched, false);
-        assert.deepEqual((await verdict(relay, { BLOCK: 'hosting,relay' })).signals, ['relay']);
+    test('judge a privacy relay as a relay, never as the hosting network it runs on or a proxy it is seen in', async () => {
+        const relay = {
+            ...PAID, is_vpn: false, is_relay: true, is_hosting: true, is_pubproxy: true, is_resproxy: true,
+            is_mobproxy: true, is_dcproxy: true, is_ispproxy: true,
+        };
+        const others = 'hosting,pubproxy,resproxy,mobproxy,dcproxy,ispproxy';
+        assert.equal((await verdict(relay, { BLOCK: others })).matched, false);
+        assert.deepEqual((await verdict(relay, { BLOCK: `${others},relay` })).signals, ['relay']);
+        assert.deepEqual((await verdict({ ...relay, is_vpn: true }, { BLOCK: `${others},vpn` })).signals, ['vpn']);
     });
 
     test('match by country, and never where it is unknown', async () => {
@@ -203,7 +208,7 @@ describe('rules', () => {
         assert.deepEqual((await verdict(nameless, { BLOCK: 'vpn', BLOCK_COUNTRIES: 'CU' })).warnings, []);
     });
 
-    test('let a visitor through when the lookup fails, unless FAIL_CLOSED, and say why', () => {
+    test('let a visitor through when the lookup fails, unless FAIL_CLOSED, and leave the log to the SDK', () => {
         const failed = (kind: 'unauthorized' | 'quota_exceeded'): Lookup => (
             { ip: '185.65.134.1', error: new InternetDataError(kind, 'no such key'), blocked: false }
         );
@@ -213,7 +218,7 @@ describe('rules', () => {
         assert.deepEqual(
             judge(failed('quota_exceeded'), settings({ FAIL_CLOSED: 'true' }), warn), { matched: true, signals: ['unavailable'] },
         );
-        assert.deepEqual(said, ['a lookup failed (unauthorized): no such key']);
+        assert.deepEqual(said, []);
     });
 
     test('match nothing on a private address, as in local development', async () => {

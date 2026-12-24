@@ -148,7 +148,7 @@ describe('the viewer request', () => {
         answer = (_ip, res) => json(res, 401, { rc: 'BAD_API_KEY' });
         const visitor = record(await deploy({ BLOCK: 'vpn' })(request(VPN)));
         assert.deepEqual([visitor?.['error'], visitor?.['matched']], ['unauthorized', false]);
-        assert.match(logged.join('\n'), /a lookup failed \(unauthorized\)/);
+        assert.match(logged.join('\n'), /a lookup raised unauthorized/);
         answer = () => undefined;
         const slow = record(await deploy({ TIMEOUT_MS: '200' })(request('185.65.134.2')));
         assert.equal(slow?.['error'], 'network');
