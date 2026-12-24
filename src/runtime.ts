@@ -5,7 +5,7 @@ import * as z from 'zod/mini';
 import { createClient, onceEach, resting } from '../lib/client.ts';
 import { parseSettings, type Settings } from '../lib/config.ts';
 
-const USER_AGENT = 'internetdata-cloudfront/1.0.0';
+const USER_AGENT = 'internetdata-cloudfront/1.0.1';
 
 // Lambda@Edge runs a function in every region from one in us-east-1, with no environment variables of its own, so its
 // settings are the secret named as the function is.
