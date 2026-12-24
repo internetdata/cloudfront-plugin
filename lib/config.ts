@@ -148,7 +148,8 @@ function countries() {
     }));
 }
 
-// Domains and names, separated by semicolons, since a name can hold a comma. Domains alone can take commas too.
+// Domains and names, separated by semicolons, since a name can hold a comma. Domains alone can take commas too. Among
+// semicolons an entry is one company as it stands, such as `Amazon.com, Inc.`, which reads as a domain and a name.
 function companies() {
     return field((v, fail) => v.split(';').flatMap((entry) => {
         const parts = entry.split(',').map((part) => part.trim()).filter((part) => part !== '');
@@ -156,7 +157,9 @@ function companies() {
         if (parts.length < 2 || domains === parts.length) {
             return parts;
         }
-        return domains === 0 ? [entry.trim()] : fail(`names "${entry.trim()}": separate each company with a semicolon`);
+        return domains === 0 || v.includes(';')
+            ? [entry.trim()]
+            : fail(`names "${entry.trim()}": separate each company with a semicolon, or end it with one if it is one name`);
     }));
 }
 

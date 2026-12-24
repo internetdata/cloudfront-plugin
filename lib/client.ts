@@ -1,5 +1,4 @@
 import { InternetData } from '@internetdata/internetdata';
-import type { Lookup } from '@internetdata/internetdata/middleware';
 
 import type { Settings } from './config.ts';
 
@@ -30,30 +29,38 @@ const FAILURES = 3;
 const REST_MS = 30_000;
 
 /**
- * Lookups that rest for half a minute once three in a row found no API to answer, so that an outage holds up a few
- * visitors and not every one. While they rest, each visitor's lookup has failed as the last one did.
+ * A `fetch` for the client that rests for half a minute once three calls in a row found no API to answer, so that an
+ * outage holds up a few visitors and not every one. It sits under the caches, so an address whose answer is kept is
+ * judged all the while. When a rest ends, one call tries the API while the others go on failing at once.
  */
-export function resting<In>(
-    lookUp: (input: In) => Promise<Lookup | undefined>,
-): (input: In) => Promise<Lookup | undefined> {
+export function resting(send: typeof fetch): typeof fetch {
     let failures = 0;
     let until = 0;
-    let last: Lookup | undefined;
-    return async (input) => {
-        if (last !== undefined && Date.now() < until) {
-            return { ...(last.error === undefined ? {} : { error: last.error }), blocked: false };
+    let trying = false;
+    const failed = () => {
+        failures++;
+        until = Date.now() + REST_MS;
+    };
+    return async (input, init) => {
+        const probe = failures >= FAILURES;
+        if (probe && (trying || Date.now() < until)) {
+            throw new Error('the API didn\'t answer the last lookups, so this one was not sent');
         }
-        const found = await lookUp(input);
-        const kind = found?.error?.kind;
-        if (kind === 'network' || kind === 'server_error') {
-            failures++;
-            last = found;
-            until = failures >= FAILURES ? Date.now() + REST_MS : 0;
-        } else {
-            failures = 0;
-            last = undefined;
+        trying ||= probe;
+        try {
+            const response = await send(input, init);
+            if (response.status >= 500) {
+                failed();
+            } else {
+                failures = 0;
+            }
+            return response;
+        } catch (err) {
+            failed();
+            throw err;
+        } finally {
+            trying &&= !probe;
         }
-        return found;
     };
 }
 

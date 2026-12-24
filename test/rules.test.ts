@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { InternetData, InternetDataError } from '@internetdata/internetdata';
-import type { Lookup } from '@internetdata/internetdata/middleware';
+import { createCore, type Lookup } from '@internetdata/internetdata/middleware';
 
 import { inRanges, parseRange } from '../lib/address.ts';
-import { resting } from '../lib/client.ts';
+import { createClient, resting } from '../lib/client.ts';
 import { isAllowed, parseSettings, type Env, type Settings } from '../lib/config.ts';
 import { headerValue, readVisitor, visitorRecord, withoutRecord } from '../lib/record.ts';
 import { refusal } from '../lib/refusal.ts';
@@ -68,7 +68,7 @@ describe('settings', () => {
         assert.match(problems({ INTERNETDATA_API_KEY: '\u201ckey\u201d' }).join(), /^INTERNETDATA_API_KEY holds a character/);
         assert.match(problems({ BLOCK_COUNTRIES: 'Cuba' }).join(), /^BLOCK_COUNTRIES names "Cuba"/);
         assert.match(problems({ ALLOW_COUNTRIES: 'uk' }).join(), /^ALLOW_COUNTRIES names "uk".*: Britain's is GB$/);
-        assert.match(problems({ BLOCK_COMPANIES: 'example.com, Example Inc' }).join(), /separate each company with a semicolon$/);
+        assert.match(problems({ BLOCK_COMPANIES: 'example.com, Example Inc' }).join(), /separate each company with a semicolon, or end it/);
         assert.match(problems({ BLOCK_ASNS: 'AS0' }).join(), /^BLOCK_ASNS names "AS0"/);
         assert.match(problems({ BLOCK_ASNS: '4294967296' }).join(), /^BLOCK_ASNS names/);
         assert.match(problems({ ACTION: 'challenge' }).join(), /^ACTION is "challenge", not block or log$/);
@@ -81,6 +81,8 @@ describe('settings', () => {
 
     test('take a company whose name holds a comma', () => {
         const named = (text: string) => settings({ BLOCK_COMPANIES: text }).blockCompanies;
+        assert.deepEqual(named('example.com; Amazon.com, Inc.'), ['example.com', 'Amazon.com, Inc.']);
+        assert.deepEqual(named('Amazon.com, Inc.;'), ['Amazon.com, Inc.']);
         assert.deepEqual(named('Example Hosting, Inc.'), ['Example Hosting, Inc.']);
         assert.deepEqual(named('example.com; Example Hosting, Inc. ;example.net'), ['example.com', 'Example Hosting, Inc.', 'example.net']);
         assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
@@ -233,29 +235,48 @@ describe('rules', () => {
 });
 
 describe('lookups', () => {
-    test('rest once three in a row found no API, and start again when they find it', async (t) => {
+    test('rest once three in a row found no API, and one asks again when a rest ends', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: 0 });
-        const down = new InternetDataError('network', 'down');
-        let asked = 0;
-        let next: Lookup = { ip: '185.65.134.1', error: down, blocked: false };
-        const lookUp = resting((_: string) => {
-            asked++;
-            return Promise.resolve(next);
+        let sent = 0;
+        let next = () => Promise.reject<Response>(new Error('down'));
+        const send = resting(() => {
+            sent++;
+            return next();
         });
         for (let i = 0; i < 5; i++) {
-            assert.equal((await lookUp('185.65.134.1'))?.error, down);
+            await assert.rejects(send('https://api.example/185.65.134.1'));
         }
-        assert.equal(asked, 3);
+        assert.equal(sent, 3);
         t.mock.timers.tick(30_001);
-        await lookUp('185.65.134.1');
-        await lookUp('185.65.134.1');
-        assert.equal(asked, 4, 'one visitor asks again after a rest');
+        await Promise.allSettled([1, 2, 3].map(() => send('https://api.example/185.65.134.1')));
+        assert.equal(sent, 4, 'one of three at once asks after a rest');
         t.mock.timers.tick(30_001);
-        next = { ip: '185.65.134.1', error: new InternetDataError('quota_exceeded', 'spent'), blocked: false };
+        next = () => Promise.resolve(new Response('', { status: 503 }));
+        assert.equal((await send('https://api.example/185.65.134.1')).status, 503);
+        await assert.rejects(send('https://api.example/185.65.134.1'), 'a server error is an outage too');
+        t.mock.timers.tick(30_001);
+        next = () => Promise.resolve(new Response('', { status: 429 }));
         for (let i = 0; i < 5; i++) {
-            await lookUp('185.65.134.1');
+            assert.equal((await send('https://api.example/185.65.134.1')).status, 429);
         }
-        assert.equal(asked, 9, 'an answer, a refusal included, is no outage');
+        assert.equal(sent, 10, 'an answer, a refusal included, is no outage');
+    });
+
+    test('while they rest, an address with a kept answer is still judged, and a failed one still named', async () => {
+        let up = true;
+        const client = createClient(settings(), 'test/1', 10, resting(() => (
+            up ? Promise.resolve(Response.json(PAID)) : Promise.reject(new Error('down'))
+        )));
+        const core = createCore<string>({ client: client, retries: 0, onWarn: () => undefined }, (address) => address);
+        await core.evaluate('185.65.134.1');
+        up = false;
+        for (const ip of ['8.8.8.1', '8.8.8.2', '185.65.134.1', '8.8.8.3', '8.8.8.4']) {
+            await core.evaluate(ip);
+        }
+        const kept = await core.evaluate('185.65.134.1');
+        assert.deepEqual(judge(kept!, settings({ BLOCK: 'vpn' }), assert.fail).signals, ['vpn']);
+        const failed = await core.evaluate('8.8.8.5');
+        assert.deepEqual([failed?.ip, failed?.error?.kind], ['8.8.8.5', 'network']);
     });
 });
 

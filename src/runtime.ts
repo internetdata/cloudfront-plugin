@@ -83,7 +83,8 @@ function runtimeFor(secret: string): Runtime {
     }
     const settings = parsed.settings;
     const core = createCore<string>({
-        client: createClient(settings, USER_AGENT, ANSWERS), timeoutMs: settings.timeoutMs, retries: 0,
+        client: createClient(settings, USER_AGENT, ANSWERS, resting(fetch)), timeoutMs: settings.timeoutMs, retries: 0,
+        failClosed: settings.failClosed,
     }, (address) => address);
-    return { settings: settings, lookUp: resting((address) => core.evaluate(address)) };
+    return { settings: settings, lookUp: (address) => core.evaluate(address) };
 }
