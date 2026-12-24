@@ -131,7 +131,8 @@ describe('the viewer request', () => {
         const handler = deploy({ ALLOW_PATHS: '/health', BLOCK: 'vpn' });
         assert.equal((await handler(request(VPN, {}, '/index.php/x.css')) as CloudFrontResultResponse).status, '403');
         lookups = [];
-        const allowed = await handler(request(VPN, { 'x-internetdata': '{}', X_InternetData: '{}' }, '/health')) as CloudFrontRequest;
+        const forged = { 'x-internetdata': '{}', X_InternetData: '{}', 'X.InternetData': '{}' };
+        const allowed = await handler(request(VPN, forged, '/health')) as CloudFrontRequest;
         assert.deepEqual([Object.keys(allowed.headers), lookups.length], [[], 0]);
     });
 

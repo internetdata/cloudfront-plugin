@@ -40,11 +40,11 @@ export function visitorRecord(lookup: Lookup, verdict: Verdict): VisitorRecord {
 }
 
 /**
- * Whether a request header is the record's, or reads as it at a server that takes an underscore for a dash, as PHP does.
- * Every one a visitor sent has to go, which is what lets your site trust the one it gets.
+ * Whether a request header is the record's, or reads as it at a server that takes an underscore or a dot for a dash, as
+ * PHP does. Every one a visitor sent has to go, which is what lets your site trust the one it gets.
  */
 export function isRecordHeader(name: string): boolean {
-    return name.toLowerCase().replaceAll('_', '-') === RECORD_HEADER;
+    return name.toLowerCase().replace(/[_.]/g, '-') === RECORD_HEADER;
 }
 
 /** The headers without any copy of the record the visitor sent. */
