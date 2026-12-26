@@ -52,6 +52,10 @@ const schema = z.object({
         if (v === '') {
             return undefined;
         }
+        // The SDK refuses one as it starts, which would fail every request. Never repeated here: a page shows these words.
+        if (v.includes('@')) {
+            return fail('holds a user name or a password, which a lookup cannot send');
+        }
         return /^https?:\/\/[^/\s]+/.test(v) ? v : fail(`is "${v}", not an http or https URL`);
     }),
     BLOCK: field((v, fail) => split(v).map((e) => {

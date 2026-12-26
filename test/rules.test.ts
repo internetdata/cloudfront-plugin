@@ -65,6 +65,10 @@ describe('settings', () => {
     test('name each value that is wrong', () => {
         assert.match(problems({ INTERNETDATA_API_KEY: '' }).join(), /^INTERNETDATA_API_KEY is not set$/);
         assert.match(problems({ BLOCK: 'vpn,proxy' }).join(), /^BLOCK names "proxy"/);
+        for (const url of ['https://user:secret@example.com', 'https://user:se/cret@example.com']) {
+            assert.equal(problems({ INTERNETDATA_BASE_URL: url }).join(),
+                'INTERNETDATA_BASE_URL holds a user name or a password, which a lookup cannot send');
+        }
         assert.match(problems({ INTERNETDATA_API_KEY: '\u201ckey\u201d' }).join(), /^INTERNETDATA_API_KEY holds a character/);
         assert.match(problems({ BLOCK_COUNTRIES: 'Cuba' }).join(), /^BLOCK_COUNTRIES names "Cuba"/);
         assert.match(problems({ ALLOW_COUNTRIES: 'uk' }).join(), /^ALLOW_COUNTRIES names "uk".*: Britain's is GB$/);
