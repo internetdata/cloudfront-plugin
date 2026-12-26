@@ -294,7 +294,8 @@ describe('lookups', () => {
 describe('the header', () => {
     test('takes the place of any a visitor sent, spelled as a server might read it', () => {
         const sent = new Headers({
-            'X-InternetData': 'a', 'X_InternetData': 'b', 'X.InternetData': 'c', 'x-internetdata-note': 'd', accept: '*/*',
+            'X-InternetData': 'a', 'X_InternetData': 'b', 'X.InternetData': 'c', 'X~InternetData': 'd', 'X!InternetData': 'e',
+            'x-internetdata-note': 'f', accept: '*/*',
         });
         assert.deepEqual([...withoutRecord(sent).keys()], ['accept', 'x-internetdata-note']);
     });

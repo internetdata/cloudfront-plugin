@@ -55,7 +55,7 @@ Out of the box no one is refused. Your key and every setting are one secret in A
 | `BLOCK_COMPANIES` | | Companies to act on by domain or full name, separated by semicolons, such as `example.com; Example Hosting, Inc.` |
 | `ACTION` | `block` | `block` answers a visitor who matches with a `403`; `log` lets them through marked |
 | `ALLOW_IPS` | | Addresses and ranges never looked up, such as `203.0.113.7, 2001:db8::/32` |
-| `ALLOW_PATHS` | | Path prefixes never looked up, such as `/webhooks/, /api/health` |
+| `ALLOW_PATHS` | | Path prefixes never looked up, such as `/webhooks/, /api/health`. A path with an encoded slash or dot in it is looked up all the same |
 | `BLOCK_MESSAGE` | | The sentence a refused visitor reads, in place of one naming what was found |
 | `FAIL_CLOSED` | `false` | `true` refuses visitors while the API can't be reached |
 | `FORWARD` | `true` | Whether the answer reaches your origin |
