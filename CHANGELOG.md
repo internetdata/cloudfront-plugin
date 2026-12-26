@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.4 - 2026-12-26
+
+### Fixes
+
+- Drop a visitor's own copy of the `X-InternetData` header when its name holds any mark a web server reads as a dash, such as `~` ([`be72e2f`](https://github.com/internetdata/cloudfront-plugin/commit/be72e2f3f8b9ce7c807641e98982349bc8b4f029))
+- Take SDK 3.9.0, and name an `INTERNETDATA_BASE_URL` with a login in it as a wrong setting ([`be72e2f`](https://github.com/internetdata/cloudfront-plugin/commit/be72e2f3f8b9ce7c807641e98982349bc8b4f029)), ([`e13b507`](https://github.com/internetdata/cloudfront-plugin/commit/e13b507494f42ac0a35774702f7ff2c58556c70b))
+
 ## 1.0.3 - 2026-12-24
 
 ### Fixes
