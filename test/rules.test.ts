@@ -69,6 +69,7 @@ describe('settings', () => {
             assert.equal(problems({ INTERNETDATA_BASE_URL: url }).join(),
                 'INTERNETDATA_BASE_URL holds a user name or a password, which a lookup cannot send');
         }
+        assert.equal(settings({ INTERNETDATA_BASE_URL: 'https://example.com/@us/api' }).baseUrl, 'https://example.com/@us/api');
         assert.match(problems({ INTERNETDATA_API_KEY: '\u201ckey\u201d' }).join(), /^INTERNETDATA_API_KEY holds a character/);
         assert.match(problems({ BLOCK_COUNTRIES: 'Cuba' }).join(), /^BLOCK_COUNTRIES names "Cuba"/);
         assert.match(problems({ ALLOW_COUNTRIES: 'uk' }).join(), /^ALLOW_COUNTRIES names "uk".*: Britain's is GB$/);
