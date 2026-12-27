@@ -2,6 +2,19 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.6 - 2026-12-27
+
+### Fixes
+
+- Look up a path that can step out of `ALLOW_PATHS`, such as `/webhooks/..%252Fadmin`, which was taken for one under `/webhooks/`. A visitor you refuse could get in that way ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81), [`e0afe36`](https://github.com/internetdata/cloudfront-plugin/commit/e0afe363aa2b1f189ab6ce2a242682f86a3750c8))
+- Log a name in the secret that isn't a setting, such as `ALLOW_PATH`. It did nothing without a word ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Ask for the secret again after 3 seconds when a new copy of the function can't read it, where everybody got in for 30 ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Ask a visitor no answer came for to try again in a minute, where `FAIL_CLOSED` showed them your `BLOCK_MESSAGE` ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Stop holding each request for another refusal once your key is refused or your quota is used up. The API is asked again every half minute ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Send a lookup once more when its connection had closed while the platform kept the code paused ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Leave `/webhooks/group%2Fproject` alone with `ALLOW_PATHS=/webhooks/`, since it steps out of nothing ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81))
+- Keep the `X-InternetData` header within 7,000 characters when a name in it is very long ([`a54dd10`](https://github.com/internetdata/cloudfront-plugin/commit/a54dd10033120b2bebb0ffa27ce47d7521986f81), [`e0afe36`](https://github.com/internetdata/cloudfront-plugin/commit/e0afe363aa2b1f189ab6ce2a242682f86a3750c8))
+
 ## 1.0.5 - 2026-12-27
 
 ### Fixes
