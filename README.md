@@ -55,9 +55,9 @@ Out of the box no one is refused. Your key and every setting are one secret in A
 | `BLOCK_COMPANIES` | | Companies to act on by domain or full name, separated by semicolons, such as `example.com; Example Hosting, Inc.` |
 | `ACTION` | `block` | `block` answers a visitor who matches with a `403`; `log` lets them through marked |
 | `ALLOW_IPS` | | Addresses and ranges never looked up, such as `203.0.113.7, 2001:db8::/32` |
-| `ALLOW_PATHS` | | Path prefixes never looked up, such as `/webhooks/, /api/health`. A path with an encoded slash or dot in it is looked up all the same |
+| `ALLOW_PATHS` | | Path prefixes never looked up, such as `/webhooks/, /api/health`. A path that can step out of them, such as `/webhooks/..%2Fadmin`, is looked up all the same |
 | `BLOCK_MESSAGE` | | The sentence a refused visitor reads, in place of one naming what was found |
-| `FAIL_CLOSED` | `false` | `true` refuses visitors while the API can't be reached |
+| `FAIL_CLOSED` | `false` | `true` refuses visitors while the API can't be reached, and asks them to try again in a minute |
 | `FORWARD` | `true` | Whether the answer reaches your origin |
 | `TIMEOUT_MS` | `2500` | How long a lookup may hold a request before the visitor is let through |
 | `CACHE_TTL` | `3600` | How long an answer is kept, in seconds |
@@ -85,7 +85,7 @@ A crawler whose operator vouches for its address, such as Googlebot, is never re
 
 Each copy of the function keeps an address's answer for an hour. CloudFront runs many copies at once, and each looks an address up for itself, so give your static files a behavior of their own without the function, for a path such as `/assets/*`. AWS charges for the function's requests and running time and for the secret.
 
-If the API doesn't answer within `TIMEOUT_MS`, or your quota is used up, the visitor goes through and the header says why, unless `FAIL_CLOSED` is `true`. CloudFront gives the function 5 seconds in all, so a lookup never runs past 4.5 seconds, whatever `TIMEOUT_MS` says. A setting that's wrong stops the function checking anyone until it's fixed, and its log names it. Lambda@Edge logs to CloudWatch in the region nearest the visitor, under `/aws/lambda/us-east-1.<the stack's name>`.
+If the API doesn't answer within `TIMEOUT_MS`, or your quota is used up, the visitor goes through and the header says why, unless `FAIL_CLOSED` is `true`. After a refused key or a used-up quota, the API is asked again every half minute. CloudFront gives the function 5 seconds in all, so a lookup never runs past 4.5 seconds, whatever `TIMEOUT_MS` says. A setting that's wrong stops the function checking anyone until it's fixed, and its log names it. A name in the secret that isn't a setting is logged too, and does nothing. Lambda@Edge logs to CloudWatch in the region nearest the visitor, under `/aws/lambda/us-east-1.<the stack's name>`.
 
 ## Updating
 

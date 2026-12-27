@@ -88,6 +88,9 @@ const schema = z.object({
     CACHE_TTL: whole(3600, 0, 86_400),
 });
 
+/** The name of every setting. */
+export const SETTINGS: readonly string[] = Object.keys(schema.shape);
+
 /** The settings these values hold, or every problem with them, each opening with the setting's name. */
 export function parseSettings(env: Env): Parsed {
     const parsed = schema.safeParse(env);
@@ -124,13 +127,36 @@ export function parseSettings(env: Env): Parsed {
     };
 }
 
-// What a server can read as a step up or a separator: `/webhooks/..%2Fadmin` is `/admin` to many, and `/webhooks/..;/admin`
-// to Java's, which read a part up to its first semicolon.
-const EVASIVE = /(?:^|[/\\])\.\.?(?:[/\\;]|$)|\\|%2f|%3b|%5c|%2e/i;
+// A step up or in place, with either slash and with the semicolon a Java server ends a part of a path at.
+const DOTS = /(?:^|[/\\])\.\.?(?:[/\\;]|$)/;
 
-/** Whether `ALLOW_IPS` or `ALLOW_PATHS` keeps this request from being looked up. */
-export function isAllowed(settings: Settings, ip: string | undefined, path: string): boolean {
-    return (settings.allowPaths.some((prefix) => path.startsWith(prefix)) && !EVASIVE.test(path))
+/**
+ * Whether what follows an allowed path can lead out of it: `/webhooks/..%2Fadmin` is `/admin` to many servers, and
+ * `/webhooks/..%252Fadmin` where a proxy and an app each decode it once. An escape that hides no step is let be.
+ */
+function leadsOut(rest: string): boolean {
+    let text = rest;
+    for (let round = 0; round < 4; round++) {
+        if (DOTS.test(text)) {
+            return true;
+        }
+        const decoded = text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+        if (decoded === text) {
+            return false;
+        }
+        text = decoded;
+    }
+    return true;
+}
+
+/**
+ * Whether `ALLOW_IPS` or `ALLOW_PATHS` keeps a request to `url`, or to a path alone, from being looked up. It is judged as
+ * the platform handed it over: `/webhooks//../admin` parses to `/webhooks/admin`, and a server that merges slashes first
+ * reads `/admin`. What an allowed path itself holds is the owner's word, so only what follows it is judged.
+ */
+export function isAllowed(settings: Settings, ip: string | undefined, url: string): boolean {
+    const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*/i, '').replace(/[?#].*$/s, '');
+    return settings.allowPaths.some((prefix) => path.startsWith(prefix) && !leadsOut(path.slice(prefix.length)))
         || (ip !== undefined && inRanges(ip, settings.allowIps));
 }
 

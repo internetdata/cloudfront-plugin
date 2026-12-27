@@ -180,7 +180,21 @@ describe('the settings', () => {
         secret = 'my-key';
         assert.equal(record(await shapeless(request(VPN))), undefined);
         assert.match(logged.join('\n'), /the secret is not a list of settings/);
-        assert.deepEqual([secretsAsked.length, lookups.length], [3, 0], 'a secret that fails is not asked for on every request');
+        const misspelled = deploy({ BLOCK: 'vpn', ALLOW_PATH: '/health' });
+        assert.equal((await misspelled(request(VPN)) as CloudFrontResultResponse).status, '403');
+        assert.match(logged.join('\n'), /the secret names ALLOW_PATH, which is no setting/);
+        assert.deepEqual([secretsAsked.length, lookups.length], [4, 1], 'a secret that fails is not asked for on every request');
+    });
+
+    test('that could not be read at first are asked for again within seconds', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+        const handler = deploy({ BLOCK: 'vpn' });
+        const written = secret;
+        secret = undefined;
+        assert.equal(record(await handler(request(VPN))), undefined);
+        secret = written;
+        t.mock.timers.tick(3001);
+        assert.equal((await handler(request(VPN)) as CloudFrontResultResponse).status, '403');
     });
 
     test('are read again after five minutes, and a change takes effect', async (t) => {

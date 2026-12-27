@@ -7,7 +7,7 @@ import { InternetData, InternetDataError } from '@internetdata/internetdata';
 import { createCore, type Lookup } from '@internetdata/internetdata/middleware';
 
 import { inRanges, parseRange } from '../lib/address.ts';
-import { createClient, resting } from '../lib/client.ts';
+import { createClient, reconnecting, resting } from '../lib/client.ts';
 import { isAllowed, parseSettings, type Env, type Settings } from '../lib/config.ts';
 import { headerValue, readVisitor, visitorRecord, withoutRecord } from '../lib/record.ts';
 import { refusal } from '../lib/refusal.ts';
@@ -102,10 +102,18 @@ describe('settings', () => {
             assert.equal(isAllowed(s, ip, '/'), false, ip);
         }
         assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/stripe'), true);
-        for (const path of ['/webhook', '/webhooks/../admin', '/webhooks/..%2Fadmin', '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin']) {
+        const out = [
+            '/webhook', '/webhooks/../admin', '/webhooks//../admin', '/webhooks/..%2Fadmin', '/webhooks/..%252Fadmin',
+            '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
+        ];
+        for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
+            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
         }
-        assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/a.b..c'), true);
+        for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin']) {
+            assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
+            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
+        }
     });
 });
 
@@ -273,11 +281,11 @@ describe('lookups', () => {
         assert.equal((await send('https://api.example/185.65.134.1')).status, 503);
         await assert.rejects(send('https://api.example/185.65.134.1'), 'a server error is an outage too');
         t.mock.timers.tick(30_001);
-        next = () => Promise.resolve(new Response('', { status: 429 }));
+        next = () => Promise.resolve(new Response('', { status: 429, headers: { 'retry-after': '1' } }));
         for (let i = 0; i < 5; i++) {
             assert.equal((await send('https://api.example/185.65.134.1')).status, 429);
         }
-        assert.equal(sent, 10, 'an answer, a refusal included, is no outage');
+        assert.equal(sent, 10, 'an answer, one that asks for a pause included, is no outage');
         next = () => Promise.resolve(new Response('<html>maintenance</html>'));
         for (let i = 0; i < 3; i++) {
             assert.equal(await (await send('https://api.example/185.65.134.1')).text(), '<html>maintenance</html>');
@@ -289,6 +297,27 @@ describe('lookups', () => {
             await assert.rejects(send('https://api.example/185.65.134.1'));
         }
         assert.equal(sent, 14, 'and so are headers with no answer behind them');
+        t.mock.timers.reset();
+    });
+
+    test('are refused again without a call for half a minute, once the key or the quota was', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: 0 });
+        for (const status of [401, 403, 429]) {
+            let sent = 0;
+            const send = resting(() => {
+                sent++;
+                return Promise.resolve(Response.json({ rc: 'NO' }, { status: status }));
+            });
+            for (let i = 0; i < 3; i++) {
+                const response = await send('https://api.example/185.65.134.1');
+                assert.deepEqual([response.status, await response.json()], [status, { rc: 'NO' }]);
+            }
+            assert.equal(sent, 1, String(status));
+            t.mock.timers.tick(30_001);
+            await send('https://api.example/185.65.134.1');
+            assert.equal(sent, 2, String(status));
+        }
+        t.mock.timers.reset();
     });
 
     test('while they rest, an address with a kept answer is still judged, and a failed one still named', async () => {
@@ -306,6 +335,23 @@ describe('lookups', () => {
         assert.deepEqual(judge(kept!, settings({ BLOCK: 'vpn' }), assert.fail).signals, ['vpn']);
         const failed = await core.evaluate('8.8.8.5');
         assert.deepEqual([failed?.ip, failed?.error?.kind], ['8.8.8.5', 'network']);
+    });
+});
+
+describe('a connection', () => {
+    test('that was closed over a pause is made anew, once, and never past the time limit', async () => {
+        let sent = 0;
+        const failing = (times: number) => reconnecting(() => (
+            ++sent <= times ? Promise.reject(new TypeError('other side closed')) : Promise.resolve(Response.json(PAID))
+        ));
+        assert.equal((await failing(1)('https://api.example/185.65.134.1')).status, 200);
+        assert.equal(sent, 2);
+        sent = 0;
+        await assert.rejects(failing(9)('https://api.example/185.65.134.1'), /other side closed/);
+        assert.equal(sent, 2);
+        sent = 0;
+        await assert.rejects(failing(9)('https://api.example/185.65.134.1', { signal: AbortSignal.abort() }));
+        assert.equal(sent, 1);
     });
 });
 
@@ -344,6 +390,11 @@ describe('the header', () => {
         assert.equal('web' in read.result, false);
         assert.deepEqual([read.result['is_vpn'], read.result['is_web']], [true, PAID['is_web']]);
         assert.deepEqual(read.result['asn'], PAID['asn']);
+        const wordy = { ...PAID, company: { ...PAID['company'] as Answer, name: '\u682a'.repeat(1500) } };
+        const flags = headerValue(visitorRecord(await answered(wordy), { matched: true, signals: ['vpn'] }));
+        assert.ok(flags.length <= 7000, String(flags.length));
+        const kept = JSON.parse(flags) as { signals: string[]; result: Answer };
+        assert.deepEqual([kept.signals, kept.result['is_vpn'], 'company' in kept.result], [['vpn'], true, false]);
     });
 });
 
@@ -363,6 +414,7 @@ describe('a refusal', () => {
         assert.match(body(['asn']), /doesn&#39;t accept connections from the network you&#39;re on/);
         assert.match(body(['hosting']), /from a hosting or cloud network\.</);
         assert.match(body(['unavailable']), /Try again in a minute/);
+        assert.match(body(['unavailable'], 'Turn your VPN off.'), /Try again in a minute/);
         assert.match(body(['vpn'], '<b>No</b>'), /&#60;b&#62;No&#60;\/b&#62;/);
     });
 });

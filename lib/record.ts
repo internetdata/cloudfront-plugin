@@ -9,7 +9,8 @@ export const RECORD_HEADER = 'x-internetdata';
 // Web servers refuse a longer header line by default (nginx and Apache at 8 KB), and with it the whole request.
 const MAX_LENGTH = 7000;
 
-// What a longer record leaves out, in this order: lists that can run long, and registry detail.
+// What a longer record leaves out, in this order: lists that can run long, and registry detail. One that is still too long
+// keeps the flags alone.
 const TRIMMED_FIRST = ['web', 'reverse_ip', 'hosted_domains', 'whois', 'rwhois', 'abuse'] as const satisfies
     (keyof LookupResponse)[];
 
@@ -72,6 +73,10 @@ export function headerValue(record: VisitorRecord): string {
         }
         delete result[key];
         value = asciiJson({ ...record, result: result });
+    }
+    if (value.length > MAX_LENGTH) {
+        const flags = Object.entries(result).filter(([key]) => key === 'ip' || key.startsWith('is_'));
+        value = asciiJson({ ...record, result: Object.fromEntries(flags) });
     }
     return value;
 }

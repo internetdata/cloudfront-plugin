@@ -33,14 +33,14 @@ export function refusal(
     return {
         status: 403,
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
-        body: page(message ?? defaultMessage(signals), ip),
+        // Your own sentence is for whoever matched, not for somebody no answer came for.
+        body: page(signals.includes('unavailable') ? UNAVAILABLE : message ?? defaultMessage(signals), ip),
     };
 }
 
+const UNAVAILABLE = 'This site couldn\'t check your connection just now. Try again in a minute.';
+
 function defaultMessage(signals: string[]): string {
-    if (signals.includes('unavailable')) {
-        return 'This site couldn\'t check your connection just now. Try again in a minute.';
-    }
     if (signals.length === 1 && signals[0] === 'country') {
         return 'This site isn\'t available in your country.';
     }
