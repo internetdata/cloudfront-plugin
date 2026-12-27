@@ -27,6 +27,8 @@ export interface Settings {
     blockAsns: number[];
     /** Companies whose visitors match, by domain or name. */
     blockCompanies: string[];
+    /** What `BLOCK_COMPANIES` names as one company though it may be several: names with commas alone between them. */
+    joinedCompanies?: string;
     action: Action;
     allowIps: Range[];
     allowPaths: string[];
@@ -109,6 +111,7 @@ export function parseSettings(env: Env): Parsed {
             allowCountries: v.ALLOW_COUNTRIES,
             blockAsns: [...new Set(v.BLOCK_ASNS)],
             blockCompanies: v.BLOCK_COMPANIES,
+            joinedCompanies: joined(env.BLOCK_COMPANIES ?? ''),
             action: v.ACTION,
             allowIps: v.ALLOW_IPS,
             allowPaths: v.ALLOW_PATHS,
@@ -165,6 +168,22 @@ function companies() {
             ? [entry.trim()]
             : fail(`names "${entry.trim()}": separate each company with a semicolon, or end it with one if it is one name`);
     }));
+}
+
+// What a company's name can end in after a comma, with its dots and spaces out.
+const FORMS = new Set((
+    'inc incorporated llc ltd limited corp corporation co company lp llp plc pllc gmbh ag kg ug se sa sas sarl spa srl sl '
+    + 'slu bv nv ab as aps oy sro doo dooel ooo lda ltda ptyltd pteltd pvtltd coltd kk'
+).split(' '));
+
+// `Example Inc, Acme Inc`, which is read as one company's name. `Example Hosting, Inc.` is one, and so is a name that a
+// semicolon ends.
+function joined(value: string): string | undefined {
+    const parts = value.split(',').map((part) => part.trim()).filter((part) => part !== '');
+    return parts.length < 2 || value.includes(';') || parts.every((part) => part.includes('.') && !/\s/.test(part))
+        || parts.slice(1).every((part) => FORMS.has(part.toLowerCase().replace(/[.\s]/g, '')))
+        ? undefined
+        : value.trim();
 }
 
 function flag(fallback: boolean) {

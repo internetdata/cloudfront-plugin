@@ -188,6 +188,19 @@ describe('rules', () => {
         assert.equal((await verdict(PAID, { BLOCK_COMPANIES: '31173 Services' })).matched, false);
     });
 
+    test('say when names with commas alone between them are read as one company', async () => {
+        for (const named of ['Example Inc, Acme Inc', 'Example, Acme, Initech', 'Example Hosting, Inc., Acme']) {
+            assert.match((await verdict(PAID, { BLOCK_COMPANIES: named })).warnings.join(), /reads ".*" as one company/, named);
+        }
+        const clear = [
+            'Example Inc', 'Example Hosting, Inc.', 'Example Co., Ltd.', 'Example, S.A.', 'example.com, example.net',
+            'Example Inc; Acme Inc', 'Example, Acme;',
+        ];
+        for (const named of clear) {
+            assert.deepEqual((await verdict(PAID, { BLOCK_COMPANIES: named })).warnings, [], named);
+        }
+    });
+
     test('never match a field the plan leaves out, and say so', async () => {
         const vpn = await verdict(FREE, { BLOCK: 'vpn,tor' });
         assert.deepEqual([vpn.matched, vpn.warnings.length], [false, 1]);

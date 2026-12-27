@@ -52,6 +52,10 @@ export function judge(lookup: Lookup, settings: Settings, warn: (message: string
     }
     if (settings.blockCompanies.length > 0) {
         const named = settings.blockCompanies;
+        if (settings.joinedCompanies !== undefined) {
+            warn(`BLOCK_COMPANIES reads "${settings.joinedCompanies}" as one company: put a semicolon between two, or `
+                + 'after it if it is one name');
+        }
         const term = [{ company: { domain: named } }, { company: { name: named } }];
         if (matches(term, result, 'BLOCK_COMPANIES is set', warn)) {
             signals.push('company');
