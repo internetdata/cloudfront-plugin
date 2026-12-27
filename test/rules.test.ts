@@ -105,6 +105,8 @@ describe('settings', () => {
         const out = [
             '/webhook', '/webhooks/../admin', '/webhooks//../admin', '/webhooks/..%2Fadmin', '/webhooks/..%252Fadmin',
             '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
+            '/webhooks/#/../../admin', '/webhooks/..%3f', '/webhooks/%2e%09%2e/admin', '/webhooks/.%0A.%2Fadmin', '/webhooks/..%00/admin',
+            '/webhooks/%2%09e%2%09e/admin',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
@@ -395,6 +397,11 @@ describe('the header', () => {
         assert.ok(flags.length <= 7000, String(flags.length));
         const kept = JSON.parse(flags) as { signals: string[]; result: Answer };
         assert.deepEqual([kept.signals, kept.result['is_vpn'], 'company' in kept.result], [['vpn'], true, false]);
+        assert.deepEqual([kept.result['location'], kept.result['asn']], [PAID['location'], PAID['asn']], 'every answer has both');
+        const long = (from: unknown) => Object.fromEntries(Object.entries(from as Answer)
+            .map(([key, value]) => [key, typeof value === 'string' ? '\u682a'.repeat(1500) : value]));
+        const huge = { ...wordy, location: long(PAID['location']), asn: long(PAID['asn']) };
+        assert.ok(headerValue(visitorRecord(await answered(huge), { matched: true, signals: ['vpn'] })).length <= 7000);
     });
 });
 

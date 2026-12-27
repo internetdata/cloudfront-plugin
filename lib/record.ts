@@ -10,7 +10,7 @@ export const RECORD_HEADER = 'x-internetdata';
 const MAX_LENGTH = 7000;
 
 // What a longer record leaves out, in this order: lists that can run long, and registry detail. One that is still too long
-// keeps the flags alone.
+// keeps the flags, and the two objects every answer has with their texts cut.
 const TRIMMED_FIRST = ['web', 'reverse_ip', 'hosted_domains', 'whois', 'rwhois', 'abuse'] as const satisfies
     (keyof LookupResponse)[];
 
@@ -76,7 +76,8 @@ export function headerValue(record: VisitorRecord): string {
     }
     if (value.length > MAX_LENGTH) {
         const flags = Object.entries(result).filter(([key]) => key === 'ip' || key.startsWith('is_'));
-        value = asciiJson({ ...record, result: Object.fromEntries(flags) });
+        const always = { location: cut(record.result.location), asn: cut(record.result.asn) };
+        value = asciiJson({ ...record, result: { ...Object.fromEntries(flags), ...always } });
     }
     return value;
 }
@@ -91,6 +92,12 @@ export function readVisitor(headers: { get(name: string): string | null }): Visi
     } catch {
         return undefined;
     }
+}
+
+function cut(from: object): object {
+    return Object.fromEntries(Object.entries(from).map(([key, value]: [string, unknown]) => (
+        [key, typeof value === 'string' ? value.slice(0, 40) : value]
+    )));
 }
 
 // A header value is bytes, so a city or a company named in another script travels as JSON's own escapes.
