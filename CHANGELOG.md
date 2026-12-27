@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.5 - 2026-12-27
+
+### Fixes
+
+- Say in the log when `BLOCK_COMPANIES` reads names with only commas between them, such as `Example Inc, Acme Inc`, as one company. Put a semicolon between two ([`b5e8377`](https://github.com/internetdata/cloudfront-plugin/commit/b5e837768c3d3f4b0ae61ba3e37b0315df220737))
+- Take an `INTERNETDATA_BASE_URL` with an `@` in its path, which was refused as a login ([`ad6b9b8`](https://github.com/internetdata/cloudfront-plugin/commit/ad6b9b8f7dcf8791f45b36eb0e97ab268c60b692))
+- Take SDK 3.9.1, which recognizes four more crawlers ([`5d3ea69`](https://github.com/internetdata/cloudfront-plugin/commit/5d3ea69e29afffc57ff77854e08dec36707aa392))
+
 ## 1.0.4 - 2026-12-26
 
 ### Fixes
