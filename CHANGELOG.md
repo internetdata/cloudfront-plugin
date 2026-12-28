@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.7 - 2026-12-28
+
+### Fixes
+
+- Look up a path that steps out of `ALLOW_PATHS` in front of a `%00`, such as `/webhooks/..%00x`. A server that stops reading there takes it for `/`, and it was taken for one under `/webhooks/` ([`d6bac8b`](https://github.com/internetdata/cloudfront-plugin/commit/d6bac8bf31746a00b67212a603168f5fec76f477), [`734d15a`](https://github.com/internetdata/cloudfront-plugin/commit/734d15a8bab5fa264cec11d9c751c86a56561ffd))
+- Cut a name in the `X-InternetData` header only where leaving out the rest isn't enough, and never in the middle of a character. PHP refused the whole header over half of one ([`d6bac8b`](https://github.com/internetdata/cloudfront-plugin/commit/d6bac8bf31746a00b67212a603168f5fec76f477))
+- Go on looking visitors up after one lookup is refused by a gateway's own page, where every lookup stopped for half a minute ([`734d15a`](https://github.com/internetdata/cloudfront-plugin/commit/734d15a8bab5fa264cec11d9c751c86a56561ffd))
+- Keep a login out of the log when it's written into `INTERNETDATA_BASE_URL` with no `https://` in front ([`734d15a`](https://github.com/internetdata/cloudfront-plugin/commit/734d15a8bab5fa264cec11d9c751c86a56561ffd))
+
 ## 1.0.6 - 2026-12-27
 
 ### Fixes
