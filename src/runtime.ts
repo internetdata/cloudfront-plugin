@@ -16,6 +16,8 @@ const RETRY_MS = 30 * 1000;
 // Without any settings yet, everybody gets in, so a copy that is new asks again sooner.
 const FIRST_RETRY_MS = 3 * 1000;
 const SECRET_MS = 1500;
+// Inside the 5 seconds CloudFront gives a function, with time left to answer in.
+const LONGEST_LOOKUP_MS = 4000;
 // As many answers as fit well inside the function's 128 MB, the longest a paid plan's.
 const ANSWERS = 1000;
 
@@ -87,7 +89,8 @@ function runtimeFor(secret: string): Runtime {
     if (unknown.length > 0) {
         warn(`the secret names ${unknown.join(', ')}, which is no setting, so it does nothing`);
     }
-    const settings = parsed.settings;
+    // A lookup that is still going when CloudFront's time is up is frozen with the function, and never counts as failed.
+    const settings = { ...parsed.settings, timeoutMs: Math.min(parsed.settings.timeoutMs, LONGEST_LOOKUP_MS) };
     const core = createCore<string>({
         client: createClient(settings, USER_AGENT, ANSWERS, resting(reconnecting(fetch))), timeoutMs: settings.timeoutMs, retries: 0,
         failClosed: settings.failClosed,

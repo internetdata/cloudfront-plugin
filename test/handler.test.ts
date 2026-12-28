@@ -141,7 +141,7 @@ describe('the viewer request', () => {
         const handler = deploy({ TIMEOUT_MS: '30000' });
         const started = Date.now();
         const visitor = record(await handler(request(VPN), { getRemainingTimeInMillis: () => 700 }));
-        assert.equal(visitor?.['error'], 'network');
+        assert.deepEqual([visitor?.['error'], visitor?.['ip']], ['network', VPN]);
         assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
     });
 

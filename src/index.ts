@@ -37,7 +37,7 @@ async function check(
     if (settings === undefined || lookUp === undefined || isAllowed(settings, request.clientIp, request.uri)) {
         return undefined;
     }
-    const lookup = await within(context.getRemainingTimeInMillis() - SPARE_MS, lookUp(request.clientIp));
+    const lookup = await within(context.getRemainingTimeInMillis() - SPARE_MS, lookUp(request.clientIp), request.clientIp);
     const verdict = judge(lookup, settings, warn);
     if (verdict.matched) {
         console.log(JSON.stringify({
@@ -63,11 +63,11 @@ async function check(
 
 // CloudFront answers a function that runs past its time with an error, so a lookup ends before that, whatever TIMEOUT_MS
 // says.
-async function within(ms: number, lookup: Promise<Lookup | undefined>): Promise<Lookup> {
+async function within(ms: number, lookup: Promise<Lookup | undefined>, ip: string): Promise<Lookup> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Lookup>((resolve) => {
         timer = setTimeout(() => {
-            resolve({ error: new InternetDataError('network', 'no answer in the time CloudFront gives'), blocked: false });
+            resolve({ ip: ip, error: new InternetDataError('network', 'no answer in the time CloudFront gives'), blocked: false });
         }, Math.max(ms, 0));
     });
     try {

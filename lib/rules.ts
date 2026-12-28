@@ -20,13 +20,18 @@ export interface Verdict {
 
 /**
  * Judge one visitor's lookup against the settings. `warn` hears of a rule on a field the answer lacks because your plan
- * doesn't include it, which never matches; a lookup that failed is the SDK's to log. A bot whose operator vouches for its
+ * doesn't include it, which never matches; a lookup that failed is the SDK's to log, bar a bad request. A bot whose operator vouches for its
  * address is never refused for where it comes from: search engines crawl from hosting networks, and from one country.
  * Where the plan doesn't say who they are, `warn` hears of a rule that can catch them.
  */
 export function judge(lookup: Lookup, settings: Settings, warn: (message: string) => void): Verdict {
     const result = lookup.result;
     if (result === undefined) {
+        // The SDK keeps quiet, since a visitor can cause one elsewhere. Here the address is the platform's own.
+        if (lookup.error?.kind === 'bad_request' && lookup.error.status !== 404) {
+            warn(`a lookup was answered with ${lookup.error.status ?? 'nothing we can read'}, which the API never does to an `
+                + 'address, so no one is being checked: is INTERNETDATA_BASE_URL right?');
+        }
         return settings.failClosed
             ? { matched: true, signals: ['unavailable'] }
             : { matched: false, signals: [] };
