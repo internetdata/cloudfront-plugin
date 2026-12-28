@@ -110,13 +110,15 @@ describe('settings', () => {
             '/webhooks/%2%00e%2%00e%00x', '/webhooks/%2%00e%2%00e%2500x', '/webhooks/..%20x', '/webhooks/..%7f/admin',
             '/webhooks/%252e%252e%00x', '/webhooks/%2%00e%2%00e/admin',
             '/webhooks/%u002e%u002e/admin', '/webhooks/..%u002Fadmin', '/webhooks/%c0%ae%c0%ae/admin', '/webhooks/..%e0%80%afadmin',
+            '/webhooks/..%e0%2580%25afadmin', '/webhooks/..%25e0%80%afadmin', '/webhooks/..%f0%2580%2580%25afadmin',
+            '/webhooks/..%f8%80%80%80%afadmin', '/webhooks/..%fc%80%80%80%80%afadmin', '/webhooks/%c%000%ae%c0%ae/admin',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
         }
         for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin', '/webhooks/a%00b', '/webhooks/Q3%20.%20final.pdf',
-            '/webhooks/100%25', '/webhooks/caf%C3%A9']) {
+            '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%b9', '/webhooks/%f0%9f%98%80']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
         }
@@ -253,6 +255,20 @@ describe('rules', () => {
             judge(failed('quota_exceeded'), settings({ FAIL_CLOSED: 'true' }), warn), { matched: true, signals: ['unavailable'] },
         );
         assert.deepEqual(said, []);
+    });
+
+    test('say that a base URL answers every lookup as a bad request, but not for a zone, which a visitor can write', () => {
+        const said: string[] = [];
+        const answer = (ip: string, status: number) => judge(
+            { ip: ip, error: new InternetDataError('bad_request', 'no', status), blocked: false },
+            settings({ BLOCK: 'vpn' }), (message) => void said.push(message),
+        );
+        assert.deepEqual(answer('fe80::1%x', 400), { matched: false, signals: [] });
+        answer('185.65.134.1', 404);
+        assert.deepEqual(said, []);
+        answer('185.65.134.1', 400);
+        assert.equal(said.length, 1);
+        assert.match(said[0]!, /answered with 400.*INTERNETDATA_BASE_URL/);
     });
 
     test('match nothing on a private address, as in local development', async () => {

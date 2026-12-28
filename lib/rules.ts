@@ -27,8 +27,9 @@ export interface Verdict {
 export function judge(lookup: Lookup, settings: Settings, warn: (message: string) => void): Verdict {
     const result = lookup.result;
     if (result === undefined) {
-        // The SDK keeps quiet, since a visitor can cause one elsewhere. Here the address is the platform's own.
-        if (lookup.error?.kind === 'bad_request' && lookup.error.status !== 404) {
+        // The SDK keeps quiet, since a visitor can cause one elsewhere. Here the address is the platform's own, bar where the
+        // app runs off its platform and takes it from the visitor, who writes what they like in a zone (`fe80::1%x`).
+        if (lookup.error?.kind === 'bad_request' && lookup.error.status !== 404 && !lookup.ip?.includes('%')) {
             warn(`a lookup was answered with ${lookup.error.status ?? 'nothing we can read'}, which the API never does to an `
                 + 'address, so no one is being checked: is INTERNETDATA_BASE_URL right?');
         }
