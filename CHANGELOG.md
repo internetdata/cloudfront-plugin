@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.8 - 2026-12-28
+
+### Fixes
+
+- Look up every path that can step out of `ALLOW_PATHS`, whatever is written between or in place of its dots. `/webhooks/..%20x`, `/webhooks/%2%00e%2%00e%00x` and `/webhooks/%c0%ae%c0%ae/admin` got past, so a visitor you refuse could get in that way ([`cc1bdc3`](https://github.com/internetdata/cloudfront-plugin/commit/cc1bdc31f63491e6aaae4b5416dda4d8b0d8f94f), [`0ad6b5e`](https://github.com/internetdata/cloudfront-plugin/commit/0ad6b5e1d8c38ac387e224d65ae75b709059e94e))
+- Rest the lookups for half a minute when a gateway answers three in a row with a refusal page of its own. Each visitor waited for one ([`cc1bdc3`](https://github.com/internetdata/cloudfront-plugin/commit/cc1bdc31f63491e6aaae4b5416dda4d8b0d8f94f))
+- Say in the log when every lookup is answered as a bad request, as with a wrong `INTERNETDATA_BASE_URL`. Nobody was checked and nothing said so ([`0ad6b5e`](https://github.com/internetdata/cloudfront-plugin/commit/0ad6b5e1d8c38ac387e224d65ae75b709059e94e))
+- Take a company that ends in a legal form with dots, such as `Example Hosting, S.R.L`, in `BLOCK_COMPANIES`. It switched every check off ([`0ad6b5e`](https://github.com/internetdata/cloudfront-plugin/commit/0ad6b5e1d8c38ac387e224d65ae75b709059e94e))
+- End a lookup after 4 seconds at most, so one that fails counts as failed. With a longer `TIMEOUT_MS`, each visitor waited through an outage, and the header left out their address ([`0ad6b5e`](https://github.com/internetdata/cloudfront-plugin/commit/0ad6b5e1d8c38ac387e224d65ae75b709059e94e))
+
 ## 1.0.7 - 2026-12-28
 
 ### Fixes
