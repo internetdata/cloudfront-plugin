@@ -106,7 +106,7 @@ describe('settings', () => {
             '/webhook', '/webhooks/../admin', '/webhooks//../admin', '/webhooks/..%2Fadmin', '/webhooks/..%252Fadmin',
             '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
             '/webhooks/#/../../admin', '/webhooks/..%3f', '/webhooks/%2e%09%2e/admin', '/webhooks/.%0A.%2Fadmin', '/webhooks/..%00/admin',
-            '/webhooks/%2%09e%2%09e/admin',
+            '/webhooks/%2%09e%2%09e/admin', '/webhooks/..%00x', '/webhooks/.%09.%00x', '/webhooks/.\t./admin', '/webhooks/..\0x',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
@@ -402,6 +402,12 @@ describe('the header', () => {
             .map(([key, value]) => [key, typeof value === 'string' ? '\u682a'.repeat(1500) : value]));
         const huge = { ...wordy, location: long(PAID['location']), asn: long(PAID['asn']) };
         assert.ok(headerValue(visitorRecord(await answered(huge), { matched: true, signals: ['vpn'] })).length <= 7000);
+        const named = { ...wordy, asn: { ...PAID['asn'] as Answer, name: 'A network with a name of more than forty characters' } };
+        const uncut = JSON.parse(headerValue(visitorRecord(await answered(named), { matched: false, signals: [] }))) as { result: Answer };
+        assert.deepEqual(uncut.result['asn'], named.asn, 'a name is cut only where the rest is still too long');
+        const split = { ...huge, asn: { ...PAID['asn'] as Answer, name: 'x'.repeat(39) + '\u{20bb7}'.repeat(1500) } };
+        const cut = JSON.parse(headerValue(visitorRecord(await answered(split), { matched: false, signals: [] }))) as { result: { asn: Answer } };
+        assert.equal(cut.result.asn['name'], 'x'.repeat(39), 'never half of a character');
     });
 });
 

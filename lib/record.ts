@@ -10,7 +10,7 @@ export const RECORD_HEADER = 'x-internetdata';
 const MAX_LENGTH = 7000;
 
 // What a longer record leaves out, in this order: lists that can run long, and registry detail. One that is still too long
-// keeps the flags, and the two objects every answer has with their texts cut.
+// keeps the flags and the two objects every answer has, whose texts are cut only where that is still too long.
 const TRIMMED_FIRST = ['web', 'reverse_ip', 'hosted_domains', 'whois', 'rwhois', 'abuse'] as const satisfies
     (keyof LookupResponse)[];
 
@@ -75,9 +75,12 @@ export function headerValue(record: VisitorRecord): string {
         value = asciiJson({ ...record, result: result });
     }
     if (value.length > MAX_LENGTH) {
-        const flags = Object.entries(result).filter(([key]) => key === 'ip' || key.startsWith('is_'));
-        const always = { location: cut(record.result.location), asn: cut(record.result.asn) };
-        value = asciiJson({ ...record, result: { ...Object.fromEntries(flags), ...always } });
+        const { location, asn } = record.result;
+        const flags = Object.fromEntries(Object.entries(result).filter(([key]) => key === 'ip' || key.startsWith('is_')));
+        value = asciiJson({ ...record, result: { ...flags, location: location, asn: asn } });
+        if (value.length > MAX_LENGTH) {
+            value = asciiJson({ ...record, result: { ...flags, location: cut(location), asn: cut(asn) } });
+        }
     }
     return value;
 }
@@ -94,9 +97,10 @@ export function readVisitor(headers: { get(name: string): string | null }): Visi
     }
 }
 
+// A character past the first 65,536 is two units, and PHP refuses the whole header over half of one.
 function cut(from: object): object {
     return Object.fromEntries(Object.entries(from).map(([key, value]: [string, unknown]) => (
-        [key, typeof value === 'string' ? value.slice(0, 40) : value]
+        [key, typeof value === 'string' ? value.slice(0, 40).replace(/[\ud800-\udbff]$/, '') : value]
     )));
 }
 
