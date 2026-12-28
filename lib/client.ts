@@ -75,14 +75,15 @@ export function resting(send: typeof fetch): typeof fetch {
             const response = await send(input, init);
             // Read here, so an answer that stops after its headers, or is some error page's, counts as none.
             const body = response.body === null ? null : await response.text();
-            if (response.status >= 500 || (response.ok && !isJson(body))) {
+            const refusal = refusesAll(response);
+            if (response.status >= 500 || ((response.ok || refusal) && !isJson(body))) {
                 failed();
             } else {
                 failures = 0;
             }
             const { status, statusText, headers } = response;
             const again = () => new Response(body, { status: status, statusText: statusText, headers: headers });
-            refused = isJson(body) && refusesAll(response) ? { until: Date.now() + REST_MS, again: again } : undefined;
+            refused = refusal && isJson(body) ? { until: Date.now() + REST_MS, again: again } : undefined;
             return again();
         } catch (err) {
             failed();
@@ -93,7 +94,7 @@ export function resting(send: typeof fetch): typeof fetch {
     };
 }
 
-// Of the API's own answers alone: a gateway's page can refuse one lookup and take the next.
+// Of the API's own answers alone: a gateway's page can refuse one lookup and take the next, so it counts as no answer.
 // A 429 with Retry-After is a burst, over in a moment. One without is the quota, used up until it resets.
 function refusesAll(response: Response): boolean {
     return response.status === 401 || response.status === 403

@@ -128,27 +128,23 @@ export function parseSettings(env: Env): Parsed {
 }
 
 // A step up or in place, with either slash, with the semicolon a Java server ends a part of a path at, and with the marks
-// a path itself ends at.
-const DOTS = /(?:^|[/\\])\.\.?(?:[/\\;?#]|$)/;
+// a path itself ends at. A NUL stands here for any control character, space or DEL: nothing to one server and the end of the
+// path to another, so it may stand between any two characters and after the last.
+const DOTS = /(?:^|[/\\])\0?\.\0?\.?\0?(?:[/\\;?#\0]|$)/;
+const ESCAPE = /%\0?([0-9a-f])\0?([0-9a-f])/gi;
 
 /**
  * Whether what follows an allowed path can lead out of it: `/webhooks/..%2Fadmin` is `/admin` to many servers, and
- * `/webhooks/..%252Fadmin` where a proxy and an app each decode it once. An escape that hides no step is let be. Control
- * characters and spaces count for nothing, since a URL parser drops a tab between two dots, and a NUL is judged as the end
- * of a part too, which it is to a server that stops reading there.
+ * `/webhooks/..%252Fadmin` where a proxy and an app each decode it once. An escape that hides no step is let be.
  */
 function leadsOut(rest: string): boolean {
-    return holdsStep(rest, '') || holdsStep(rest, '/');
-}
-
-function holdsStep(rest: string, nul: string): boolean {
     let text = rest;
     for (let round = 0; round < 4; round++) {
-        text = [...text.replaceAll('\0', nul)].filter((char) => char > ' ').join('');
+        text = text.replace(/[\0- \x7f]+/g, '\0');
         if (DOTS.test(text)) {
             return true;
         }
-        const decoded = text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+        const decoded = text.replace(ESCAPE, (_, high: string, low: string) => String.fromCharCode(parseInt(high + low, 16)));
         if (decoded === text) {
             return false;
         }

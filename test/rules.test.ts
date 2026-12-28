@@ -107,13 +107,14 @@ describe('settings', () => {
             '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
             '/webhooks/#/../../admin', '/webhooks/..%3f', '/webhooks/%2e%09%2e/admin', '/webhooks/.%0A.%2Fadmin', '/webhooks/..%00/admin',
             '/webhooks/%2%09e%2%09e/admin', '/webhooks/..%00x', '/webhooks/.%09.%00x', '/webhooks/.\t./admin', '/webhooks/..\0x',
+            '/webhooks/%2%00e%2%00e%00x', '/webhooks/%2%00e%2%00e%2500x', '/webhooks/..%20x', '/webhooks/..%7f/admin',
             '/webhooks/%252e%252e%00x', '/webhooks/%2%00e%2%00e/admin',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
         }
-        for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin']) {
+        for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin', '/webhooks/a%00b', '/webhooks/Q3%20.%20final.pdf']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
         }
@@ -324,6 +325,15 @@ describe('lookups', () => {
         const behind = resting(() => Promise.resolve(pages.shift()!));
         assert.deepEqual([(await behind('https://api.example/a')).status, (await behind('https://api.example/b')).status], [403, 200],
             'a gateway\'s own page is one lookup\'s alone');
+        let asked = 0;
+        const walled = resting(() => {
+            asked++;
+            return Promise.resolve(new Response('<h1>Forbidden</h1>', { status: 403 }));
+        });
+        for (let i = 0; i < 5; i++) {
+            await walled('https://api.example/a').catch(() => undefined);
+        }
+        assert.equal(asked, 3, 'and one that answers every lookup with it is an outage');
         t.mock.timers.reset();
     });
 
