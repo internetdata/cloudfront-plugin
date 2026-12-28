@@ -88,6 +88,7 @@ describe('settings', () => {
         const named = (text: string) => settings({ BLOCK_COMPANIES: text }).blockCompanies;
         assert.deepEqual(named('example.com; Amazon.com, Inc.'), ['example.com', 'Amazon.com, Inc.']);
         assert.deepEqual(named('Amazon.com, Inc.;'), ['Amazon.com, Inc.']);
+        assert.deepEqual(named('Example.com, S.R.L'), ['Example.com', 'Example.com, S.R.L']);
         assert.deepEqual(named('Example Hosting, Inc.'), ['Example Hosting, Inc.']);
         assert.deepEqual(named('example.com; Example Hosting, Inc. ;example.net'), ['example.com', 'Example Hosting, Inc.', 'example.net']);
         assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
@@ -112,13 +113,15 @@ describe('settings', () => {
             '/webhooks/%u002e%u002e/admin', '/webhooks/..%u002Fadmin', '/webhooks/%c0%ae%c0%ae/admin', '/webhooks/..%e0%80%afadmin',
             '/webhooks/..%e0%2580%25afadmin', '/webhooks/..%25e0%80%afadmin', '/webhooks/..%f0%2580%2580%25afadmin',
             '/webhooks/..%f8%80%80%80%afadmin', '/webhooks/..%fc%80%80%80%80%afadmin', '/webhooks/%c%000%ae%c0%ae/admin',
+            '/webhooks/%ef%bc%8e%ef%bc%8e/admin', '/webhooks/..%ef%bc%8fadmin', '/webhooks/..%ef%bc%bcadmin', '/webhooks/..%25ef%25bc%258fadmin',
+            '/webhooks/%e0%40%ae%e0%40%ae/admin', '/webhooks/..%ed%af', '/webhooks/..%c0\xafadmin',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
         }
         for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin', '/webhooks/a%00b', '/webhooks/Q3%20.%20final.pdf',
-            '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%b9', '/webhooks/%f0%9f%98%80']) {
+            '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%b9', '/webhooks/%f0%9f%98%80', '/webhooks/%25E6%2597%25A5']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
         }

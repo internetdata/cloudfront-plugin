@@ -132,10 +132,11 @@ export function parseSettings(env: Env): Parsed {
 // path to another, so it may stand between any two characters and after the last.
 const DOTS = /(?:^|[/\\])\0?\.\0?\.?\0?(?:[/\\;?#\0]|$)/;
 const ESCAPE = /%\0?([0-9a-f])\0?([0-9a-f])/gi;
-// A character in a spelling no browser sends and some older servers still read: `%u002e`, or UTF-8 longer than it has to be.
-// It is looked for with every NUL left out and each byte an earlier round decoded written as its escape again, since a round
-// of `%e0%2580%25af` holds only a part of one.
-const ODD = /%(?:u[0-9a-f]{4}|c[01]|e0%[89]|f[08c]%8)/i;
+// A character in a spelling some servers still read as a dot or a slash: `%u002e`, or its full-width form.
+const ODD = /%[uU][0-9a-fA-F]{4}|\xef\xbc[\x8e\x8f\xbc]/;
+// Bytes that are UTF-8, a character here for each. Some older servers read others, such as a dot written as `%c0%ae`, longer
+// than it has to be, and a character encoded twice in part is no UTF-8 after the first round.
+const UTF8 = /^(?:[\0-\x7f]|[\xc2-\xdf][\x80-\xbf]|(?:\xe0[\xa0-\xbf]|[\xe1-\xef][\x80-\xbf]|\xf0[\x90-\xbf][\x80-\xbf]|[\xf1-\xf4][\x80-\xbf]{2})[\x80-\xbf])*$/;
 
 /**
  * Whether what follows an allowed path can lead out of it: `/webhooks/..%2Fadmin` is `/admin` to many servers, and
@@ -145,9 +146,8 @@ function leadsOut(rest: string): boolean {
     let text = rest;
     for (let round = 0; round < 4; round++) {
         text = text.replace(/[\0- \x7f]+/g, '\0');
-        const spelled = text.replaceAll('\0', '')
-            .replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16)}`);
-        if (DOTS.test(text) || ODD.test(spelled)) {
+        const bytes = text.replaceAll('\0', '');
+        if (DOTS.test(text) || ODD.test(bytes) || !UTF8.test(bytes)) {
             return true;
         }
         const decoded = text.replace(ESCAPE, (_, high: string, low: string) => String.fromCharCode(parseInt(high + low, 16)));
@@ -211,11 +211,15 @@ function countries() {
 function companies() {
     return field((v, fail) => v.split(';').flatMap((entry) => {
         const parts = entry.split(',').map((part) => part.trim()).filter((part) => part !== '');
-        const domains = parts.filter((part) => /^[^\s.]+(?:\.[^\s.]+)+$/.test(part) && !isForm(part)).length;
-        if (parts.length < 2 || domains === parts.length) {
+        const domains = parts.filter((part) => /^[^\s.]+(?:\.[^\s.]+)+$/.test(part) && !isForm(part));
+        if (parts.length < 2 || domains.length === parts.length) {
             return parts;
         }
-        return domains === 0 || v.includes(';')
+        // `Example.com, S.R.L`: a domain, and the name it opens. It can only be the one company.
+        if (domains.length === 1 && domains[0] === parts[0] && parts.slice(1).every(isForm) && !v.includes(';')) {
+            return [parts[0]!, entry.trim()];
+        }
+        return domains.length === 0 || v.includes(';')
             ? [entry.trim()]
             : fail(`names "${entry.trim()}": separate each company with a semicolon, or end it with one if it is one name`);
     }));
