@@ -82,7 +82,7 @@ export function resting(send: typeof fetch): typeof fetch {
             }
             const { status, statusText, headers } = response;
             const again = () => new Response(body, { status: status, statusText: statusText, headers: headers });
-            refused = refusesAll(response) ? { until: Date.now() + REST_MS, again: again } : undefined;
+            refused = isJson(body) && refusesAll(response) ? { until: Date.now() + REST_MS, again: again } : undefined;
             return again();
         } catch (err) {
             failed();
@@ -93,6 +93,7 @@ export function resting(send: typeof fetch): typeof fetch {
     };
 }
 
+// Of the API's own answers alone: a gateway's page can refuse one lookup and take the next.
 // A 429 with Retry-After is a burst, over in a moment. One without is the quota, used up until it resets.
 function refusesAll(response: Response): boolean {
     return response.status === 401 || response.status === 403
