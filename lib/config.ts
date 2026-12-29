@@ -1,3 +1,4 @@
+import { InternetData } from '@internetdata/internetdata';
 import * as z from 'zod/mini';
 
 import { inRanges, parseRange, type Range } from './address.ts';
@@ -59,8 +60,8 @@ const schema = z.object({
         if (holdsLogin(v)) {
             return fail('holds a user name or a password, which a lookup cannot send');
         }
-        if (v.includes('@')) {
-            return fail('has an @ in its path, which a lookup cannot send');
+        if (v.includes('@') && !isTaken(v)) {
+            return fail('has an @ in its path, which a lookup cannot send: write it as %40');
         }
         return /^https?:\/\/[^/\s]+/.test(v) ? v : fail(`is "${v}", not an http or https URL`);
     }),
@@ -133,10 +134,11 @@ export function parseSettings(env: Env): Parsed {
 
 // A step up or in place, with either slash, with the semicolon a Java server ends a part of a path at, and with the marks
 // a path itself ends at. A NUL stands here for any control character, space, DEL or stray byte: nothing to one server and
-// the end of the path to another, so any number may stand between two characters and after the last.
-const DOTS = /(?:^|[/\\])\0*\.\0*\.?\0*(?:[/\\;?#\0]|$)/;
-// A step up alone, for a text read more loosely: `\xc9. Dupont.pdf` with its stray byte out is no step in place, nor is
-// `50%if. b.pdf`, where `%if` is a slash to a decoder that counts on past F.
+// the end of the path to another, so any number may stand between two characters and after the last. After a lone dot it is
+// no end, since `. Notes.txt` steps nowhere.
+const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)/;
+// A step up alone, for a text read more loosely: `\xc9./x` with its stray byte out is no step in place, nor is `50%if./b`,
+// where `%if` is a slash to a decoder that counts on past F.
 const STEP_UP = /(?:^|[/\\])\0*\.\0*\.\0*(?:[/\\;?#\0]|$)/;
 const ESCAPE = /%\0*([0-9a-f])\0*([0-9a-f])/gi;
 // `%c0%qf`, as an old decoder reads it that counts on past F.
@@ -154,8 +156,9 @@ const LETTERS = new RegExp(LETTER.replaceAll('N', '\\0*'), 'g');
 const STRAYS = new RegExp(`(${LETTER.replaceAll('N', '')})|[\\x80-\\xff]`, 'g');
 // The first byte of a character with another's behind it, which a server may drop: `%c0%c0%ae` is a dot too.
 const LONE_LEADS = /[\xc0-\xff]\0*(?=[\xc0-\xff])/g;
-// The bytes that UTF-8 never had a use for, which one may drop too: `%c0%ff%ae`.
-const UNUSED = /[\xf5-\xf7\xfe\xff]/g;
+// The bytes that UTF-8 never had a use for, which one may drop too: `%c0%ff%ae`. And with them those of its five and six
+// byte forms, which it has no use for any more.
+const UNUSED = [/[\xf5-\xf7\xfe\xff]/g, /[\xf5-\xff]/g];
 
 // ASCII in more bytes of UTF-8 than it takes, `%c0%ae`, as a server reads it that checks neither the length nor that the
 // later bytes are later bytes: `%e0%40%ae` is a dot too.
@@ -176,12 +179,22 @@ function lookAlike(letter: string): string {
     return LOOK_ALIKES.get(character) ?? letter;
 }
 
-/** A text with each `%u002e` and each look-alike put as the character it stands for. */
-function fold(text: string, wide: (codes: number[]) => string): string {
+/** A text with each `%u002e` put as the character it stands for. */
+function widen(text: string, wide: (codes: number[]) => string): string {
+    return shorten(text.replace(WIDE_ESCAPES, (found) =>
+        wide(found.replaceAll('\0', '').slice(2).split(/%u/i).map((hex) => parseInt(hex, 16)))));
+}
+
+/** A text as it stands, and without the bytes that a server may drop. */
+function dropped(text: string): Set<string> {
+    const texts = [text, ...UNUSED.map((bytes) => text.replace(bytes, '\0'))];
+    return new Set(texts.flatMap((each) => [each, each.replace(LONE_LEADS, '\0')]).map(shorten));
+}
+
+/** A text with each look-alike put as the character it is taken for. */
+function fold(text: string): string {
     // A run of characters that show nothing is one of NULs by now, and OVERLONG would try each way of sharing it out.
-    return shorten(text
-        .replace(WIDE_ESCAPES, (found) => wide(found.replaceAll('\0', '').slice(2).split(/%u/i).map((hex) => parseInt(hex, 16))))
-        .replace(LETTERS, lookAlike));
+    return shorten(text.replace(LETTERS, lookAlike));
 }
 
 /** A text with each ASCII character that is written in more bytes than it takes put as that character. */
@@ -198,7 +211,8 @@ function utf8(text: string): string {
 }
 
 // `%u00af`, which one server writes in UTF-8 and another cuts to a byte.
-const asLetters = (codes: number[]) => utf8(String.fromCharCode(...codes));
+// Half of a character past U+FFFF is no letter, and one may drop it.
+const asLetters = (codes: number[]) => utf8(String.fromCharCode(...codes).replace(/[\ud800-\udfff]/gu, '\0'));
 const asBytes = (codes: number[]) => String.fromCharCode(...codes.map((code) => code & 0xff));
 
 /** Text with each control character, space and DEL as a NUL. */
@@ -227,7 +241,7 @@ function leadsOut(rest: string): boolean {
         return DOTS.test(rest);
     }
     // A platform hands over a path's raw bytes as they are or as characters.
-    let texts: [string, RegExp][] = [[rest.replace(/[^\0-\xff]+/gu, utf8), DOTS]];
+    let texts: [string, RegExp][] = [...new Set([rest.replace(/[^\0-\xff]+/gu, utf8), utf8(rest)])].map((text) => [text, DOTS]);
     const seen = new Set<string>();
     let work = 0;
     for (let round = 0; round < ROUNDS; round++) {
@@ -271,14 +285,14 @@ function leadsOut(rest: string): boolean {
 function readings(text: string, step: RegExp): Map<string, RegExp> {
     const plain = shorten(blank(text));
     const reads = new Set([text, plain]);
-    for (const start of new Set([text, plain, text.replace(LONE_LEADS, '\0'), text.replace(UNUSED, '\0')])) {
-        for (const folded of [fold(start, asLetters), fold(start, asBytes)]) {
-            reads.add(folded).add(cutShort(folded));
-        }
+    const wide = [text, plain].flatMap((each) => [each, widen(each, asLetters), widen(each, asBytes)]);
+    for (const start of new Set([...new Set(wide)].flatMap((each) => [...dropped(each)]))) {
+        const folded = fold(start);
+        reads.add(folded).add(cutShort(folded));
     }
     const steps = new Map([...reads].flatMap((read) => [read, shorten(blank(read))]).map((read) => [read, step]));
     for (const read of [...steps.keys()]) {
-        const strayless = read.replace(STRAYS, (_, letter?: string) => letter ?? '');
+        const strayless = read.replace(STRAYS, (_, letter?: string) => letter ?? '\0');
         if (!steps.has(strayless)) {
             steps.set(strayless, STEP_UP);
         }
@@ -307,6 +321,15 @@ function field<T>(parse: (value: string, fail: (message: string) => never) => T)
         };
         return parse((raw ?? '').trim(), fail);
     }));
+}
+
+/** Whether the InternetData library takes this base URL. It refuses some with an `@` in the path, not every one. */
+function isTaken(baseUrl: string): boolean {
+    try {
+        return Boolean(new InternetData({ apiKey: 'unused', baseUrl: baseUrl }));
+    } catch {
+        return false;
+    }
 }
 
 // A login in a base URL, with a slash in its password or no scheme in front too, so that no message repeats one. An `@` in a
@@ -358,7 +381,8 @@ const FORMS = new Set((
 ).split(' '));
 
 function isForm(part: string): boolean {
-    return FORMS.has(part.toLowerCase().replace(/[.\s]/g, ''));
+    // `s.as` is a domain, `S.A.S` a form.
+    return FORMS.has(part.toLowerCase().replace(/[.\s]/g, '')) && !/^[^\sA-Z]+\.[^\sA-Z.]+$/.test(part);
 }
 
 // `Example Inc, Acme Inc`, which is read as one company's name. `Example Hosting, Inc.` is one, and so is a name that a
