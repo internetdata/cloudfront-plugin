@@ -155,7 +155,7 @@ const HIGH = '\\0*([\\0\\x01@A\\x80\\x81\\xc0\\xc1])';
 const OVERLONG = new RegExp(
     `(?:([\\xc0\\xc1])|\\xe0${HIGH}|\\xf0${NONE}${HIGH}|\\xf8(?:${NONE}){2}${HIGH}|\\xfc(?:${NONE}){3}${HIGH})\\0*([^\\0])`, 'g');
 
-const UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
+const UTF8 = new TextDecoder();
 // What Windows reads as a slash or a backslash, beside what NFKC does.
 const SLASHES: Record<string, string> = { '\u2044': '/', '\u2215': '/', '\u2216': '\\', '\u00a5': '\\', '\u20a9': '\\' };
 
@@ -165,7 +165,8 @@ const UNSEEN = /^[\p{Default_Ignorable_Code_Point}\x80-\x9f]$/u;
 /** The ASCII that some server reads a look-alike as, the full-width dot say, or the character as it stands. */
 function lookAlike(letter: string): string {
     const character = UTF8.decode(Uint8Array.from(letter.replaceAll('\0', ''), (byte) => byte.charCodeAt(0)));
-    if (UNSEEN.test(character)) {
+    // A decoder gives nothing for a byte order mark.
+    if (character === '' || UNSEEN.test(character)) {
         return '\0';
     }
     const ascii = character.normalize('NFKC').replace(/[\u2044\u2215\u2216\u00a5\u20a9]/g, (slash) => SLASHES[slash] ?? slash);
