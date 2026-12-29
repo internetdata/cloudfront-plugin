@@ -69,7 +69,8 @@ describe('settings', () => {
             assert.equal(problems({ INTERNETDATA_BASE_URL: url }).join(),
                 'INTERNETDATA_BASE_URL holds a user name or a password, which a lookup cannot send');
         }
-        assert.equal(settings({ INTERNETDATA_BASE_URL: 'https://example.com/@us/api' }).baseUrl, 'https://example.com/@us/api');
+        assert.equal(problems({ INTERNETDATA_BASE_URL: 'https://example.com/@us/api' }).join(),
+            'INTERNETDATA_BASE_URL has an @ in its path, which a lookup cannot send');
         assert.match(problems({ INTERNETDATA_API_KEY: '\u201ckey\u201d' }).join(), /^INTERNETDATA_API_KEY holds a character/);
         assert.match(problems({ BLOCK_COUNTRIES: 'Cuba' }).join(), /^BLOCK_COUNTRIES names "Cuba"/);
         assert.match(problems({ ALLOW_COUNTRIES: 'uk' }).join(), /^ALLOW_COUNTRIES names "uk".*: Britain's is GB$/);
@@ -124,6 +125,12 @@ describe('settings', () => {
             '/webhooks/%ef%b8%b0/admin', '/webhooks/%25%ef%bc%92e%25%ef%bc%92e/admin', '/webhooks/..%c2%a5admin',
             '/webhooks/..%ef%bc%9b/admin', '/webhooks/..%cd%be/admin', '/webhooks/%e0%00%ae%e0%00%ae/admin',
             '/webhooks/\uff0e\uff0e/admin', '/webhooks/..%uff0fadmin',
+            '/webhooks/..%c1%1cadmin', '/webhooks/x%c1%1c..%c1%1c..%c1%1cadmin', '/webhooks/%f0%00%00%ae%f0%00%00%ae/admin',
+            '/webhooks/%e0%00%80%ae%e0%00%80%ae/admin', '/webhooks/.%ff./admin', '/webhooks/..%ff/admin', '/webhooks/.%c2./admin',
+            '/webhooks/..%ef%00%bc%8fadmin', '/webhooks/..%u00a5admin', '/webhooks/..%c0%qfadmin', '/webhooks/%c0%qe%c0%qe/admin',
+            '/webhooks/..%ef%b8%94/admin', '/webhooks/%25%c2%b2e%25%c2%b2e/admin', '/webhooks/%ef%bc%85u002e%ef%bc%85u002e/admin',
+            '/webhooks/..%ef%bf%a5admin', '/webhooks/%252525252e%252525252e/admin',
+            `/webhooks/${'a'.repeat(5000)}`,
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
@@ -135,7 +142,8 @@ describe('settings', () => {
             '/webhooks/100%25%20des.pdf', '/webhooks/%e2%80%a6', '/webhooks/caf\u00e9',
             '/webhooks/50%ef%bc%85.pdf', '/webhooks/2026%ef%bc%8f12.pdf', '/webhooks/1%e2%81%842.png',
             '/webhooks/%ef%bc%91%ef%bc%8e%e3%81%af.pdf', '/webhooks/f%FCr', '/webhooks/voil%E0', '/webhooks/sch%f6n',
-            '/webhooks/100%25%20feedback.pdf', '/webhooks/5%c2%a5.html']) {
+            '/webhooks/100%25%20feedback.pdf', '/webhooks/5%c2%a5.html', '/webhooks/%c2%bd.pdf', '/webhooks/%E0%20la%20carte.pdf', '/webhooks/%C0%20propos.pdf',
+            '/webhooks/.well-known/x', '/webhooks/r%25C3%25A9sum%25C3%25A9.pdf', '/webhooks/caf%25E9.pdf']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
         }
