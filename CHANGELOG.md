@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.11 - 2026-12-29
+
+### Fixes
+
+- Read any path under `ALLOW_PATHS` in milliseconds. One request with a crafted path could keep the function busy until the platform stopped it ([`6409c31`](https://github.com/internetdata/cloudfront-plugin/commit/6409c31e182660ec9bb378aae012c018c32ac901), [`4bc6097`](https://github.com/internetdata/cloudfront-plugin/commit/4bc609714520ac05904857683916a1a12a47affb))
+- Leave long ordinary paths alone under `ALLOW_PATHS`. One past 4096 characters was looked up, such as a signed token, and its visitor could be refused ([`6409c31`](https://github.com/internetdata/cloudfront-plugin/commit/6409c31e182660ec9bb378aae012c018c32ac901), [`4bc6097`](https://github.com/internetdata/cloudfront-plugin/commit/4bc609714520ac05904857683916a1a12a47affb))
+- Look up more paths that can step out of `ALLOW_PATHS`, such as `/webhooks/%c0%c0%ae%c0%c0%ae/admin` ([`6409c31`](https://github.com/internetdata/cloudfront-plugin/commit/6409c31e182660ec9bb378aae012c018c32ac901), [`4bc6097`](https://github.com/internetdata/cloudfront-plugin/commit/4bc609714520ac05904857683916a1a12a47affb))
+- Take an `INTERNETDATA_BASE_URL` with an `@` in its path wherever the InternetData library takes it. 1.0.10 called every one a wrong setting, and then checked nobody ([`4bc6097`](https://github.com/internetdata/cloudfront-plugin/commit/4bc609714520ac05904857683916a1a12a47affb))
+- Take `s.as, example.com; example.net` in `BLOCK_COMPANIES` as the three domains it names ([`4bc6097`](https://github.com/internetdata/cloudfront-plugin/commit/4bc609714520ac05904857683916a1a12a47affb))
+
 ## 1.0.10 - 2026-12-29
 
 ### Fixes
