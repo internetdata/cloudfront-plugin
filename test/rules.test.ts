@@ -107,23 +107,35 @@ describe('settings', () => {
             '/webhook', '/webhooks/../admin', '/webhooks//../admin', '/webhooks/..%2Fadmin', '/webhooks/..%252Fadmin',
             '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
             '/webhooks/#/../../admin', '/webhooks/..%3f', '/webhooks/%2e%09%2e/admin', '/webhooks/.%0A.%2Fadmin', '/webhooks/..%00/admin',
-            '/webhooks/%2%09e%2%09e/admin', '/webhooks/..%00x', '/webhooks/.%09.%00x', '/webhooks/.\t./admin', '/webhooks/..\0x',
-            '/webhooks/%2%00e%2%00e%00x', '/webhooks/%2%00e%2%00e%2500x', '/webhooks/..%20x', '/webhooks/..%7f/admin',
-            '/webhooks/%252e%252e%00x', '/webhooks/%2%00e%2%00e/admin',
-            '/webhooks/%u002e%u002e/admin', '/webhooks/..%u002Fadmin', '/webhooks/%c0%ae%c0%ae/admin', '/webhooks/..%e0%80%afadmin',
-            '/webhooks/..%e0%2580%25afadmin', '/webhooks/..%25e0%80%afadmin', '/webhooks/..%f0%2580%2580%25afadmin',
-            '/webhooks/..%f8%80%80%80%afadmin', '/webhooks/..%fc%80%80%80%80%afadmin', '/webhooks/%c%000%ae%c0%ae/admin',
-            '/webhooks/%ef%bc%8e%ef%bc%8e/admin', '/webhooks/..%ef%bc%8fadmin', '/webhooks/..%ef%bc%bcadmin', '/webhooks/..%25ef%25bc%258fadmin',
-            '/webhooks/%e0%40%ae%e0%40%ae/admin', '/webhooks/..%c0\xafadmin', '/webhooks/%e2%80%a5/admin', '/webhooks/..%e2%88%95admin',
-            '/webhooks/%ef%b9%92%ef%b9%92/admin', '/webhooks/..%ef%bc%852fadmin',
+            '/webhooks/%2%09e%2%09e/admin', '/webhooks/..%00x', '/webhooks/.\t./admin',
+            '/webhooks/%252e%252e%00x', '/webhooks/%2%00e%2%00e/admin', '/webhooks/%2%00e%2%00e%2500x', '/webhooks/%2%00e%2%00e%00x',
+            '/webhooks/..%20x', '/webhooks/..%7f/admin',
+            // Spellings of a dot or a slash that some older servers still read, in any round of decoding.
+            '/webhooks/%u002e%u002e/admin', '/webhooks/..%u002Fadmin', '/webhooks/%c0%ae%c0%ae/admin', '/webhooks/..%c1%9cadmin',
+            '/webhooks/..%e0%80%afadmin', '/webhooks/..%f0%80%80%afadmin', '/webhooks/%25c0%25ae%25c0%25ae/admin',
+            '/webhooks/..%25u002Fadmin', '/webhooks/%c%000%ae%c0%ae/admin', '/webhooks/%%00u002e%u002e/admin',
+            '/webhooks/%u0%0902e%u002e/admin', '/webhooks/%2%00e%c0%2%00e/admin', '/webhooks/..%e0%2580%25afadmin',
+            '/webhooks/..%25e0%80%afadmin', '/webhooks/..%f8%80%80%80%afadmin', '/webhooks/..%fc%80%80%80%80%afadmin',
+            '/webhooks/.%09.%00x', '/webhooks/..\0x', '/webhooks/..%f0%2580%2580%25afadmin',
+            '/webhooks/%ef%bc%8e%ef%bc%8e/admin', '/webhooks/..%ef%bc%8fadmin', '/webhooks/..%ef%bc%bcadmin',
+            '/webhooks/..%25ef%25bc%258fadmin', '/webhooks/%e0%40%ae%e0%40%ae/admin', '/webhooks/..%c0\xafadmin',
+            '/webhooks/%e2%80%a5/admin', '/webhooks/..%e2%88%95admin', '/webhooks/%ef%b9%92%ef%b9%92/admin',
+            '/webhooks/..%ef%bc%852fadmin',
+            '/webhooks/%ef%b8%b0/admin', '/webhooks/%25%ef%bc%92e%25%ef%bc%92e/admin', '/webhooks/..%c2%a5admin',
+            '/webhooks/..%ef%bc%9b/admin', '/webhooks/..%cd%be/admin', '/webhooks/%e0%00%ae%e0%00%ae/admin',
+            '/webhooks/\uff0e\uff0e/admin', '/webhooks/..%uff0fadmin',
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
         }
         for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin', '/webhooks/a%00b', '/webhooks/Q3%20.%20final.pdf',
-            '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%b9', '/webhooks/%f0%9f%98%80', '/webhooks/%25E6%2597%25A5',
-            '/webhooks/10%25de.png', '/webhooks/100%25%20des.pdf', '/webhooks/%e2%80%a6', '/webhooks/caf\u00e9']) {
+            '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%a8%f0%9f%98%80',
+            '/webhooks/%e0%a4%b9', '/webhooks/%f0%9f%98%80', '/webhooks/%25E6%2597%25A5', '/webhooks/10%25de.png',
+            '/webhooks/100%25%20des.pdf', '/webhooks/%e2%80%a6', '/webhooks/caf\u00e9',
+            '/webhooks/50%ef%bc%85.pdf', '/webhooks/2026%ef%bc%8f12.pdf', '/webhooks/1%e2%81%842.png',
+            '/webhooks/%ef%bc%91%ef%bc%8e%e3%81%af.pdf', '/webhooks/f%FCr', '/webhooks/voil%E0', '/webhooks/sch%f6n',
+            '/webhooks/100%25%20feedback.pdf', '/webhooks/5%c2%a5.html']) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
         }
