@@ -9,6 +9,7 @@ import { createCore, type Lookup } from '@internetdata/internetdata/middleware';
 import { inRanges, parseRange } from '../lib/address.ts';
 import { createClient, reconnecting, resting } from '../lib/client.ts';
 import { isAllowed, parseSettings, type Env, type Settings } from '../lib/config.ts';
+import { isUnseen, LOOK_ALIKES } from '../lib/looks.ts';
 import { headerValue, readVisitor, visitorRecord, withoutRecord } from '../lib/record.ts';
 import { refusal } from '../lib/refusal.ts';
 import { judge } from '../lib/rules.ts';
@@ -134,7 +135,13 @@ describe('settings', () => {
             '/webhooks/..%ef%bf%a5admin', '/webhooks/%252525252e%252525252e/admin',
             '/webhooks/..%u00c0%u00afadmin', '/webhooks/..%u012fadmin', '/webhooks/..%e0%80%qfadmin', '/webhooks/%1u%1u/admin',
             '/webhooks/.%ed%a0%80./admin', '/webhooks/.%f4%90%80%80./admin', '/webhooks/.%c2%00%af./admin', '/webhooks/.%e2%80%8b./admin', '/webhooks/.%c2%ad./admin', '/webhooks/.%ef%bb%bf./admin',
-            `/webhooks/${'a'.repeat(5000)}`,
+            // A run of invisible characters, a control byte decoded before the byte in front of it, a first byte with
+            // another's behind it, and look-alikes of the letters an old decoder counts on to.
+            `/webhooks/..%fc${'%c2%ad'.repeat(200)}/admin`, '/webhooks/x%25c1%1c..%25c1%1c..%25c1%1cadmin',
+            '/webhooks/%c0%c0%ae%c0%c0%ae/admin', '/webhooks/.%ef%b8%8f./admin', '/webhooks/..%25%e2%91%b3/admin',
+            '/webhooks/%c0%25%ef%bd%91e%c0%25%ef%bd%91e/admin', '/webhooks/%e2%85%9f../admin',
+            `/webhooks/${'a'.repeat(5000)}/../../admin`,
+            '/webhooks/.%udb40%udc01./admin', '/webhooks/%c0%ff%ae%c0%ff%ae/admin', `/webhooks/%20${'a'.repeat(20_000)}`,
         ];
         for (const path of out) {
             assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
@@ -147,9 +154,43 @@ describe('settings', () => {
             '/webhooks/50%ef%bc%85.pdf', '/webhooks/2026%ef%bc%8f12.pdf', '/webhooks/1%e2%81%842.png',
             '/webhooks/%ef%bc%91%ef%bc%8e%e3%81%af.pdf', '/webhooks/f%FCr', '/webhooks/voil%E0', '/webhooks/sch%f6n',
             '/webhooks/100%25%20feedback.pdf', '/webhooks/5%c2%a5.html', '/webhooks/%c2%bd.pdf', '/webhooks/%E0%20la%20carte.pdf', '/webhooks/%C0%20propos.pdf',
-            '/webhooks/.well-known/x', '/webhooks/r%25C3%25A9sum%25C3%25A9.pdf', '/webhooks/caf%25E9.pdf']) {
+            '/webhooks/.well-known/x', '/webhooks/r%25C3%25A9sum%25C3%25A9.pdf', '/webhooks/caf%25E9.pdf',
+            '/webhooks/l%25u2019%25E9t%25E9.pdf', '/webhooks/x%25E9y%25z%u00e9w.pdf', '/webhooks/x%25y%u00e9z%C0w.pdf',
+            '/webhooks/d%25E9j%25E0%2520vu%2520%25u20AC%2520no%25EBl.pdf',
+            `/webhooks/${'a'.repeat(5000)}`,
+            '/webhooks/.%E9t%E9/x.pdf', '/webhooks/%C9.%20Dupont.pdf', '/webhooks/50%25if.%20b.pdf',
+            `/webhooks/${'aB3-'.repeat(1500)}%3D%3D`,
+            `/webhooks/${'d%25E9j%25E0%2520vu%2520%25u20AC%2520'.repeat(12)}.pdf`]) {
             assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
             assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
+        }
+    });
+
+    test('know every character that Unicode folds to ASCII, and every one that shows nothing', () => {
+        const windows: Record<string, string> = { '\u2044': '/', '\u2215': '/', '\u2216': '\\', '\u00a5': '\\', '\u20a9': '\\' };
+        const wrong: string[] = [];
+        // The table is Unicode 17's: an older Node.js lacks some of its letters, and a newer one may fold more.
+        const newer = Number.parseFloat(process.versions['unicode'] ?? '') > 17;
+        for (let code = 0x80; code <= 0x10ffff; code++) {
+            const letter = String.fromCodePoint(code);
+            if (/\P{Assigned}/u.test(letter) && !/\p{Default_Ignorable_Code_Point}/u.test(letter)) {
+                continue;
+            }
+            const text = letter.normalize('NFKC').replace(/[\u2044\u2215\u2216\u00a5\u20a9]/g, (slash) => windows[slash]!).toLowerCase();
+            if ((LOOK_ALIKES.get(letter) !== (/^[\0-\x7f]+$/.test(text) ? text : undefined) && (LOOK_ALIKES.has(letter) || !newer))
+                || isUnseen(letter) !== /[\p{Default_Ignorable_Code_Point}\x80-\x9f]/u.test(letter)) {
+                wrong.push(code.toString(16));
+            }
+        }
+        assert.deepEqual(wrong, []);
+    });
+
+    test('read a path that nobody could read through quickly', () => {
+        const s = settings({ ALLOW_PATHS: '/webhooks/' });
+        for (const run of ['%c2%ad', '%u0000', '%00']) {
+            const start = performance.now();
+            isAllowed(s, '203.0.113.8', `/webhooks/%fc${run.repeat(200)}`);
+            assert.ok(performance.now() - start < 1000, `${run} took ${performance.now() - start} ms`);
         }
     });
 });

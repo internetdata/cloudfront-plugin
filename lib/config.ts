@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 
 import { inRanges, parseRange, type Range } from './address.ts';
 import { isCountry } from './countries.ts';
+import { isUnseen, LOOK_ALIKES } from './looks.ts';
 
 /** What `BLOCK` can name: each is one flag of a lookup answer. */
 export const SIGNALS = [
@@ -134,10 +135,14 @@ export function parseSettings(env: Env): Parsed {
 // a path itself ends at. A NUL stands here for any control character, space, DEL or stray byte: nothing to one server and
 // the end of the path to another, so any number may stand between two characters and after the last.
 const DOTS = /(?:^|[/\\])\0*\.\0*\.?\0*(?:[/\\;?#\0]|$)/;
+// A step up alone, for a text read more loosely: `\xc9. Dupont.pdf` with its stray byte out is no step in place, nor is
+// `50%if. b.pdf`, where `%if` is a slash to a decoder that counts on past F.
+const STEP_UP = /(?:^|[/\\])\0*\.\0*\.\0*(?:[/\\;?#\0]|$)/;
 const ESCAPE = /%\0*([0-9a-f])\0*([0-9a-f])/gi;
 // `%c0%qf`, as an old decoder reads it that counts on past F.
 const LOOSE_ESCAPE = /%\0*([0-9a-z])\0*([0-9a-z])/gi;
-const WIDE_ESCAPE = /%\0*u((?:\0*[0-9a-f]){4})/gi;
+// Several together, since a character past U+FFFF is written as two.
+const WIDE_ESCAPES = /(?:%\0*u(?:\0*[0-9a-f]){4})+/gi;
 
 // A character of UTF-8 past ASCII, in bytes that a NUL can stand between, and the bytes that are part of none.
 const LETTER = [
@@ -147,6 +152,10 @@ const LETTER = [
 ].join('|');
 const LETTERS = new RegExp(LETTER.replaceAll('N', '\\0*'), 'g');
 const STRAYS = new RegExp(`(${LETTER.replaceAll('N', '')})|[\\x80-\\xff]`, 'g');
+// The first byte of a character with another's behind it, which a server may drop: `%c0%c0%ae` is a dot too.
+const LONE_LEADS = /[\xc0-\xff]\0*(?=[\xc0-\xff])/g;
+// The bytes that UTF-8 never had a use for, which one may drop too: `%c0%ff%ae`.
+const UNUSED = /[\xf5-\xf7\xfe\xff]/g;
 
 // ASCII in more bytes of UTF-8 than it takes, `%c0%ae`, as a server reads it that checks neither the length nor that the
 // later bytes are later bytes: `%e0%40%ae` is a dot too.
@@ -156,32 +165,31 @@ const OVERLONG = new RegExp(
     `(?:([\\xc0\\xc1])|\\xe0${HIGH}|\\xf0${NONE}${HIGH}|\\xf8(?:${NONE}){2}${HIGH}|\\xfc(?:${NONE}){3}${HIGH})\\0*([^\\0])`, 'g');
 
 const UTF8 = new TextDecoder();
-// What Windows reads as a slash or a backslash, beside what NFKC does.
-const SLASHES: Record<string, string> = { '\u2044': '/', '\u2215': '/', '\u2216': '\\', '\u00a5': '\\', '\u20a9': '\\' };
-
-// Characters that show nothing, which a server may drop.
-const UNSEEN = /^[\p{Default_Ignorable_Code_Point}\x80-\x9f]$/u;
 
 /** The ASCII that some server reads a look-alike as, the full-width dot say, or the character as it stands. */
 function lookAlike(letter: string): string {
     const character = UTF8.decode(Uint8Array.from(letter.replaceAll('\0', ''), (byte) => byte.charCodeAt(0)));
     // A decoder gives nothing for a byte order mark.
-    if (character === '' || UNSEEN.test(character)) {
+    if (character === '' || isUnseen(character)) {
         return '\0';
     }
-    const ascii = character.normalize('NFKC').replace(/[\u2044\u2215\u2216\u00a5\u20a9]/g, (slash) => SLASHES[slash] ?? slash);
-    return /^[\0-\x7f]+$/.test(ascii) ? ascii : letter;
+    return LOOK_ALIKES.get(character) ?? letter;
 }
 
-/** A path with every odd spelling of an ASCII character that some server still reads as one put as that character. */
-function fold(text: string, wide: (code: number) => string): string {
-    return text
-        .replace(WIDE_ESCAPE, (_, hex: string) => wide(parseInt(hex.replaceAll('\0', ''), 16)))
-        .replace(LETTERS, lookAlike)
-        .replace(OVERLONG, (_, ...found: (string | undefined)[]) => {
-            const high = found.slice(0, 5).find((byte) => byte !== undefined)!;
-            return String.fromCharCode((high.charCodeAt(0) & 1) << 6 | found[5]!.charCodeAt(0) & 0x3f);
-        });
+/** A text with each `%u002e` and each look-alike put as the character it stands for. */
+function fold(text: string, wide: (codes: number[]) => string): string {
+    // A run of characters that show nothing is one of NULs by now, and OVERLONG would try each way of sharing it out.
+    return shorten(text
+        .replace(WIDE_ESCAPES, (found) => wide(found.replaceAll('\0', '').slice(2).split(/%u/i).map((hex) => parseInt(hex, 16))))
+        .replace(LETTERS, lookAlike));
+}
+
+/** A text with each ASCII character that is written in more bytes than it takes put as that character. */
+function cutShort(text: string): string {
+    return text.replace(OVERLONG, (_, ...found: (string | undefined)[]) => {
+        const high = found.slice(0, 5).find((byte) => byte !== undefined)!;
+        return String.fromCharCode((high.charCodeAt(0) & 1) << 6 | found[5]!.charCodeAt(0) & 0x3f);
+    });
 }
 
 /** Text as its bytes in UTF-8, a character each. */
@@ -190,8 +198,8 @@ function utf8(text: string): string {
 }
 
 // `%u00af`, which one server writes in UTF-8 and another cuts to a byte.
-const asLetter = (code: number) => utf8(String.fromCharCode(code));
-const asByte = (code: number) => String.fromCharCode(code & 0xff);
+const asLetters = (codes: number[]) => utf8(String.fromCharCode(...codes));
+const asBytes = (codes: number[]) => String.fromCharCode(...codes.map((code) => code & 0xff));
 
 /** Text with each control character, space and DEL as a NUL. */
 function blank(text: string): string {
@@ -203,48 +211,79 @@ function shorten(text: string): string {
     return text.replace(/\0{7,}/g, '\0'.repeat(6));
 }
 
-const LONGEST = 4096;
+// The most of a path's readings that is gone through together, in characters. Fastly's runtime takes some 80 ms over as much.
+const WORK = 32_768;
 const ROUNDS = 6;
-const READINGS = 32;
 
 /**
  * Whether what follows an allowed path can lead out of it: `/webhooks/..%2Fadmin` is `/admin` to many servers, and
  * `/webhooks/..%252Fadmin` where a proxy and an app each decode it once. An escape that hides no step is let be, and so is
- * a look-alike or a stray byte in a file's name. A path too long or too tangled to read through counts as leading out.
+ * a look-alike or a stray byte in a file's name. A path with escapes that is too long or too tangled to read through counts
+ * as leading out.
  */
 function leadsOut(rest: string): boolean {
+    // With nothing to decode or to fold, a path of any length reads one way.
+    if (/^[!-$&-~]*$/.test(rest)) {
+        return DOTS.test(rest);
+    }
     // A platform hands over a path's raw bytes as they are or as characters.
-    let texts = [rest.replace(/[^\0-\xff]/gu, utf8)];
-    let readings = 0;
-    for (let round = 0; round < ROUNDS && rest.length <= LONGEST && readings + texts.length <= READINGS; round++) {
-        readings += texts.length;
-        const next = new Set<string>();
-        for (const text of texts.map(shorten)) {
-            const plain = shorten(blank(text));
-            // One server folds what the next takes as it stands, or drops a byte that the next keeps, so all of them go on.
-            // Folded before the blanks as well: `%c1%1c` is a backslash whose second byte is a control character.
-            const reads = [plain, fold(text, asLetter), fold(text, asByte), fold(plain, asLetter), fold(plain, asByte)];
-            for (const read of new Set(reads.map((each) => shorten(blank(each))))) {
-                for (const kept of new Set([read, read.replace(STRAYS, (_, letter?: string) => letter ?? '\0')])) {
-                    if (DOTS.test(kept)) {
-                        return true;
-                    }
-                    for (const digits of [ESCAPE, LOOSE_ESCAPE]) {
-                        const decoded = kept.replace(digits, (_, high: string, low: string) =>
-                            asByte(parseInt(high, 36) * 16 + parseInt(low, 36)));
-                        if (decoded !== plain) {
-                            next.add(decoded);
-                        }
+    let texts: [string, RegExp][] = [[rest.replace(/[^\0-\xff]+/gu, utf8), DOTS]];
+    const seen = new Set<string>();
+    let work = 0;
+    for (let round = 0; round < ROUNDS; round++) {
+        const next: [string, RegExp][] = [];
+        for (const [long, pattern] of texts) {
+            const text = shorten(long);
+            for (const [read, step] of readings(text, pattern)) {
+                work += read.length;
+                if (work > WORK || step.test(read)) {
+                    return true;
+                }
+                // Without a percent sign, no later round reads it any other way.
+                if (!read.includes('%')) {
+                    continue;
+                }
+                for (const [digits, then] of [[ESCAPE, step], [LOOSE_ESCAPE, STEP_UP]] as const) {
+                    const decoded = read.replace(digits, (_, high: string, low: string) =>
+                        asBytes([parseInt(high, 36) * 16 + parseInt(low, 36)]));
+                    const key = `${then === DOTS ? '1' : '2'}${decoded}`;
+                    if (decoded !== text && !seen.has(key) && !seen.has(`1${decoded}`)) {
+                        seen.add(key);
+                        next.push([decoded, then]);
                     }
                 }
             }
         }
-        if (next.size === 0) {
+        if (next.length === 0) {
             return false;
         }
-        texts = [...next];
+        texts = next;
     }
     return true;
+}
+
+/**
+ * The ways that servers read a text before they decode it, each with the pattern of a step out in it. One folds what the
+ * next takes as it stands, or drops a byte that the next keeps. It is folded with its control characters too, since `%c1%1c`
+ * is a backslash whose second byte is one, and they stay in for the next round, where the first byte may only then be
+ * decoded.
+ */
+function readings(text: string, step: RegExp): Map<string, RegExp> {
+    const plain = shorten(blank(text));
+    const reads = new Set([text, plain]);
+    for (const start of new Set([text, plain, text.replace(LONE_LEADS, '\0'), text.replace(UNUSED, '\0')])) {
+        for (const folded of [fold(start, asLetters), fold(start, asBytes)]) {
+            reads.add(folded).add(cutShort(folded));
+        }
+    }
+    const steps = new Map([...reads].flatMap((read) => [read, shorten(blank(read))]).map((read) => [read, step]));
+    for (const read of [...steps.keys()]) {
+        const strayless = read.replace(STRAYS, (_, letter?: string) => letter ?? '');
+        if (!steps.has(strayless)) {
+            steps.set(strayless, STEP_UP);
+        }
+    }
+    return steps;
 }
 
 /**
