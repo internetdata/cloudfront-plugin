@@ -90,6 +90,8 @@ describe('settings', () => {
         assert.deepEqual(named('example.com; Amazon.com, Inc.'), ['example.com', 'Amazon.com, Inc.']);
         assert.deepEqual(named('Amazon.com, Inc.;'), ['Amazon.com, Inc.']);
         assert.deepEqual(named('Example.com, S.R.L'), ['Example.com', 'S.R.L']);
+        assert.deepEqual(named('Example.com, S.R.L;'), ['Example.com, S.R.L']);
+        assert.deepEqual(named('example.com, example.net, S.R.L; example.org'), ['example.com', 'example.net', 'S.R.L', 'example.org']);
         assert.deepEqual(named('Example Hosting, Inc.'), ['Example Hosting, Inc.']);
         assert.deepEqual(named('example.com; Example Hosting, Inc. ;example.net'), ['example.com', 'Example Hosting, Inc.', 'example.net']);
         assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
@@ -130,6 +132,8 @@ describe('settings', () => {
             '/webhooks/..%ef%00%bc%8fadmin', '/webhooks/..%u00a5admin', '/webhooks/..%c0%qfadmin', '/webhooks/%c0%qe%c0%qe/admin',
             '/webhooks/..%ef%b8%94/admin', '/webhooks/%25%c2%b2e%25%c2%b2e/admin', '/webhooks/%ef%bc%85u002e%ef%bc%85u002e/admin',
             '/webhooks/..%ef%bf%a5admin', '/webhooks/%252525252e%252525252e/admin',
+            '/webhooks/..%u00c0%u00afadmin', '/webhooks/..%u012fadmin', '/webhooks/..%e0%80%qfadmin', '/webhooks/%1u%1u/admin',
+            '/webhooks/.%ed%a0%80./admin', '/webhooks/.%f4%90%80%80./admin', '/webhooks/.%c2%00%af./admin', '/webhooks/.%e2%80%8b./admin', '/webhooks/.%c2%ad./admin',
             `/webhooks/${'a'.repeat(5000)}`,
         ];
         for (const path of out) {
