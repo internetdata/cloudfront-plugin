@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.10 - 2026-12-29
+
+### Fixes
+
+- Leave ordinary file names alone under `ALLOW_PATHS`. One with a full-width sign, a percent sign or an accent in an old encoding, such as `50％.pdf`, was looked up, and its visitor could be refused ([`018934e`](https://github.com/internetdata/cloudfront-plugin/commit/018934e0561897330174dc50fa948ee5f4837bf8), [`4dcda5d`](https://github.com/internetdata/cloudfront-plugin/commit/4dcda5d1133c30a8118805031aaf112d40b15ae4), [`1a06a43`](https://github.com/internetdata/cloudfront-plugin/commit/1a06a43ba099cbdf74f7d22c24ea6607a2b0bfc3))
+- Look up more paths that can step out of `ALLOW_PATHS`, such as `/webhooks/%ef%b8%b0/admin`, and any that is too long or too tangled to read through ([`018934e`](https://github.com/internetdata/cloudfront-plugin/commit/018934e0561897330174dc50fa948ee5f4837bf8), [`4dcda5d`](https://github.com/internetdata/cloudfront-plugin/commit/4dcda5d1133c30a8118805031aaf112d40b15ae4), [`1a06a43`](https://github.com/internetdata/cloudfront-plugin/commit/1a06a43ba099cbdf74f7d22c24ea6607a2b0bfc3))
+- Name an `INTERNETDATA_BASE_URL` with an `@` in its path as a wrong setting. The InternetData library refuses one from this version on, and every visitor would have been let through ([`4dcda5d`](https://github.com/internetdata/cloudfront-plugin/commit/4dcda5d1133c30a8118805031aaf112d40b15ae4))
+- Take `Example.com, S.R.L;` as one company in `BLOCK_COMPANIES`, as the semicolon after it says ([`4dcda5d`](https://github.com/internetdata/cloudfront-plugin/commit/4dcda5d1133c30a8118805031aaf112d40b15ae4), [`1a06a43`](https://github.com/internetdata/cloudfront-plugin/commit/1a06a43ba099cbdf74f7d22c24ea6607a2b0bfc3))
+- Take the InternetData library's 3.10.1, which recognizes three more crawlers ([`018934e`](https://github.com/internetdata/cloudfront-plugin/commit/018934e0561897330174dc50fa948ee5f4837bf8))
+
 ## 1.0.9 - 2026-12-28
 
 ### Fixes
