@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.12 - 2026-12-30
+
+### Fixes
+
+- Check a visitor whose path under `ALLOW_PATHS` is more than some 100,000 characters long. The check failed on one, so whoever sent it got in ([`500b7b4`](https://github.com/internetdata/cloudfront-plugin/commit/500b7b490f667ff97fb850ed02cad0d326a3f9c8))
+- Look up more paths that can step out of `ALLOW_PATHS`, such as `/webhooks/%u00c0%ud841%u00ae%u00c0%ud841%u00ae/admin`, and `/files/..%00x` where the allowed path is `/files/.` ([`500b7b4`](https://github.com/internetdata/cloudfront-plugin/commit/500b7b490f667ff97fb850ed02cad0d326a3f9c8), [`dec4d53`](https://github.com/internetdata/cloudfront-plugin/commit/dec4d5325562f9676ff83966ce703cacc8860058))
+- Leave names such as `%C9.%C9.%C9tude.pdf` alone under `ALLOW_PATHS`, where every initial is an accent in an old encoding ([`500b7b4`](https://github.com/internetdata/cloudfront-plugin/commit/500b7b490f667ff97fb850ed02cad0d326a3f9c8))
+- Stop saying to write the `@` in an `INTERNETDATA_BASE_URL` as `%40`. Where a password holds a slash, that sent your key to another host ([`500b7b4`](https://github.com/internetdata/cloudfront-plugin/commit/500b7b490f667ff97fb850ed02cad0d326a3f9c8))
+- Take the InternetData library's 3.11.0, which recognizes more crawlers. It refuses every `INTERNETDATA_BASE_URL` with an `@` past its host, so one with an `@` in its path is a wrong setting now ([`500b7b4`](https://github.com/internetdata/cloudfront-plugin/commit/500b7b490f667ff97fb850ed02cad0d326a3f9c8))
+
 ## 1.0.11 - 2026-12-29
 
 ### Fixes
