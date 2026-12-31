@@ -105,7 +105,7 @@ describe('settings', () => {
 
     test('a header that can change the path leaves only the address exemption', () => {
         const s = settings({ ALLOW_IPS: '203.0.113.7', ALLOW_PATHS: '/webhooks/' });
-        for (const name of ['X-Original-URL', 'X-Rewrite-Url', 'X_Original_Url', 'x.rewrite.url']) {
+        for (const name of ['X-Original-URL', 'X-Rewrite-Url', 'X_Original_Url', 'x.rewrite.url', 'Script_Name', 'Path_Info']) {
             assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/live', ['Host', name]), false, name);
             assert.equal(isAllowed(s, '203.0.113.7', '/webhooks/live', [name]), true, name);
         }
@@ -162,6 +162,7 @@ describe('settings', () => {
             '/webhooks/%u00c0%ud841%u00ae%u00c0%ud841%u00ae/admin', '/webhooks/%u00c0%u00ae%u00c0%u00ae%ud841x',
             '/webhooks/.%80.%E9admin', '/webhooks/%80..%E9admin', '/webhooks/..%80admin',
             '/webhooks/.%C2.%E9admin', '/webhooks/%E9..%E9admin', '/webhooks/.%E2%80.%E9admin', '/webhooks/%80.%80.%E9admin',
+            '/webhooks/%e0%40%ae%e0%40%ae%c0admin', '/webhooks/%F8.%F8.%F5admin',
             '/webhooks/%F5.%F5.%FFadmin', '/webhooks/%uff0e%uff0e%ud83d%ude00admin', '/webhooks/%c0%ae%c0%ae%e0%41%a1admin',
             '/webhooks/%E9.%E9.%FFadmin', '/webhooks/%F8.%F8.%FFadmin',
             '/webhooks/%c0%ae%c0%ae%c0%c0admin', '/webhooks/.%ud841%udc41./admin', '/webhooks/..%ud83d%ude00admin',
@@ -219,7 +220,7 @@ describe('settings', () => {
 
     test('look up a step out that an allowed path ending in a dot begins', () => {
         const s = settings({ ALLOW_PATHS: '/files/.' });
-        for (const path of ['/files/..%00x', '/files/..%20x', '/files/../admin', '/files/%2e./admin', '/files/..']) {
+        for (const path of ['/files/.%ud83d%ude00/secret', '/files/..%00x', '/files/..%20x', '/files/../admin', '/files/%2e./admin', '/files/..']) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
         }
         const encoded = settings({ ALLOW_PATHS: '/files/%2e,/docs%2F.' });

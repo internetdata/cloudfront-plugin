@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.14 - 2026-12-31
+
+### Fixes
+
+- Check the visitor when a header can send a request for an allowed path to a different page. An address you allowed still gets through ([`0970867`](https://github.com/internetdata/cloudfront-plugin/commit/097086761dae7e46e204a70753761baae3e4c60b))
+- Check more paths that can leave an allowed directory and leave file names with a dot beside an emoji alone ([`0970867`](https://github.com/internetdata/cloudfront-plugin/commit/097086761dae7e46e204a70753761baae3e4c60b))
+
 ## 1.0.13 - 2026-12-31
 
 ### Fixes
