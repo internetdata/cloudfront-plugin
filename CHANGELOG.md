@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.13 - 2026-12-31
+
+### Fixes
+
+- Look up more paths that can step out of `ALLOW_PATHS`, such as `/webhooks/.%C2.%E9admin` and `/webhooks/%c0%ae%c0%ae%c0%c0admin` ([`7223915`](https://github.com/internetdata/cloudfront-plugin/commit/7223915b1bb6c92c1866132181cf7e3923b33d64), [`a98362a`](https://github.com/internetdata/cloudfront-plugin/commit/a98362a6129ab04b4e9d916bcf88c72fc5ff14f3))
+- Leave names such as `%8A.%8A.%8Akoda.pdf` alone under `ALLOW_PATHS`, where every initial is an accent in an old encoding ([`7223915`](https://github.com/internetdata/cloudfront-plugin/commit/7223915b1bb6c92c1866132181cf7e3923b33d64))
+
 ## 1.0.12 - 2026-12-30
 
 ### Fixes
