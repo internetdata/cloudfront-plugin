@@ -153,8 +153,11 @@ describe('settings', () => {
             '/webhooks/%u00c0%ud841%u00ae%u00c0%ud841%u00ae/admin', '/webhooks/%u00c0%u00ae%u00c0%u00ae%ud841x',
             '/webhooks/.%80.%E9admin', '/webhooks/%80..%E9admin', '/webhooks/..%80admin',
             '/webhooks/.%C2.%E9admin', '/webhooks/%E9..%E9admin', '/webhooks/.%E2%80.%E9admin', '/webhooks/%80.%80.%E9admin',
-            '/webhooks/%E9.%E9.%FFadmin', '/webhooks/.%ud841%udc41./admin', '/webhooks/..%ud83d%ude00admin',
+            '/webhooks/%E9.%E9.%FFadmin', '/webhooks/%F8.%F8.%FFadmin',
+            '/webhooks/%c0%ae%c0%ae%c0%c0admin', '/webhooks/.%ud841%udc41./admin', '/webhooks/..%ud83d%ude00admin',
             '/webhooks/%u00c0%ud841%udc41%u00ae%u00c0%ud841%udc41%u00ae/admin',
+            '/webhooks/%u00ef%ud841%udc41%u00bc%u008e%u00ef%ud841%udc41%u00bc%u008e/admin',
+            '/webhooks/%uff0e%ud83d%ude00%uff0e/admin',
             `/webhooks/%20${'a'.repeat(130_000)}`, `/webhooks/${'\u65e5'.repeat(50_000)}`,
         ];
         for (const path of out) {
