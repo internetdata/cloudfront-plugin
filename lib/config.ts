@@ -137,6 +137,8 @@ export function parseSettings(env: Env): Parsed {
 // the end of the path to another, so any number may stand between two characters and after the last. After a lone dot it is
 // no end, since `. Notes.txt` steps nowhere.
 const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)/;
+// Only the first segment can finish a dot that the configured prefix began.
+const FIRST_DOT = /^\0*\.\0*(?:[/\\;?#]|$)/;
 // A step up alone, for a text read more loosely: `\xc9./x` with its stray byte out is no step in place, nor is `50%if./b`,
 // where `%if` is a slash to a decoder that counts on past F.
 const STEP_UP = /(?:^|[/\\])\0*\.\0*\.\0*(?:[/\\;?#\0]|$)/;
@@ -280,7 +282,7 @@ const ROUNDS = 6;
  * a look-alike or a stray byte in a file's name. A path with escapes that is too long or too tangled to read through counts
  * as leading out.
  */
-function leadsOut(rest: string, endsInDot: boolean): boolean {
+function leadsOut(rest: string, partialSegment: boolean): boolean {
     // With nothing to decode or to fold, a path of any length reads one way.
     if (/^[!-$&-~]*$/.test(rest)) {
         return DOTS.test(rest);
@@ -298,7 +300,7 @@ function leadsOut(rest: string, endsInDot: boolean): boolean {
             const text = shorten(long);
             for (const [read, step] of readings(text, pattern)) {
                 work += read.length;
-                if (work > WORK || (endsInDot ? DOTS : step).test(read)) {
+                if (work > WORK || step.test(read) || (partialSegment && FIRST_DOT.test(read))) {
                     return true;
                 }
                 // Without a percent sign, no later round reads it any other way.
@@ -387,15 +389,20 @@ export function isAllowed(
     }
     const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*/i, '').replace(/\?.*$/s, '');
     // What stands behind its last slash is judged with what follows, since `/files/.` begins `/files/..%00x` too.
-    const allowedPath = settings.allowPaths.some((prefix) => path.startsWith(prefix)
-        && !leadsOut(path.slice(/^.*(?:[/\\]|%2f|%5c)/is.exec(prefix)?.[0].length ?? 0), /(?:\.|%(?:25)*2e)$/i.test(prefix)));
+    const allowedPath = settings.allowPaths.some((prefix) => {
+        if (!path.startsWith(prefix)) {
+            return false;
+        }
+        const start = /^.*(?:[/\\]|%2f|%5c)/is.exec(prefix)?.[0].length ?? 0;
+        return !leadsOut(path.slice(start), start < prefix.length);
+    });
     return allowedPath && !routesByHeader(headerNames);
 }
 
 /** A server can select a different page from these headers, with punctuation normalized to dashes. */
 export function routesByHeader(headerNames: Iterable<string>): boolean {
     for (const name of headerNames) {
-        if (/^(?:x[^a-z0-9](?:original|rewrite)[^a-z0-9]url|script[^a-z0-9]name|path[^a-z0-9]info)$/i.test(name)) {
+        if (/^(?:x[^a-z0-9](?:original|rewrite)[^a-z0-9]url|(?:x[^a-z0-9])?script[^a-z0-9]name|path[^a-z0-9]info)$/i.test(name)) {
             return true;
         }
     }
