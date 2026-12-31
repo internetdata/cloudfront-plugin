@@ -103,15 +103,24 @@ describe('settings', () => {
         assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
     });
 
+    test('a header that can change the path leaves only the address exemption', () => {
+        const s = settings({ ALLOW_IPS: '203.0.113.7', ALLOW_PATHS: '/webhooks/' });
+        for (const name of ['X-Original-URL', 'X-Rewrite-Url', 'X_Original_Url', 'x.rewrite.url']) {
+            assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/live', ['Host', name]), false, name);
+            assert.equal(isAllowed(s, '203.0.113.7', '/webhooks/live', [name]), true, name);
+        }
+        assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/live', ['X-Original-URL-Note']), true);
+    });
+
     test('leave listed addresses, ranges and paths alone', () => {
         const s = settings({ ALLOW_IPS: '203.0.113.7, 198.51.100.0/24 2001:db8::/32', ALLOW_PATHS: '/webhooks/,/robots.txt' });
         for (const ip of ['203.0.113.7', '198.51.100.9', '2001:db8::1', '::ffff:203.0.113.7']) {
-            assert.equal(isAllowed(s, ip, '/'), true, ip);
+            assert.equal(isAllowed(s, ip, '/', []), true, ip);
         }
         for (const ip of ['203.0.113.8', '2001:db9::1', undefined, 'nonsense']) {
-            assert.equal(isAllowed(s, ip, '/'), false, ip);
+            assert.equal(isAllowed(s, ip, '/', []), false, ip);
         }
-        assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/stripe'), true);
+        assert.equal(isAllowed(s, '203.0.113.8', '/webhooks/stripe', []), true);
         const out = [
             '/webhook', '/webhooks/../admin', '/webhooks//../admin', '/webhooks/..%2Fadmin', '/webhooks/..%252Fadmin',
             '/webhooks/%2e%2e/admin', '/webhooks/..\\admin', '/webhooks/..;/admin', '/admin?/webhooks/',
@@ -153,6 +162,7 @@ describe('settings', () => {
             '/webhooks/%u00c0%ud841%u00ae%u00c0%ud841%u00ae/admin', '/webhooks/%u00c0%u00ae%u00c0%u00ae%ud841x',
             '/webhooks/.%80.%E9admin', '/webhooks/%80..%E9admin', '/webhooks/..%80admin',
             '/webhooks/.%C2.%E9admin', '/webhooks/%E9..%E9admin', '/webhooks/.%E2%80.%E9admin', '/webhooks/%80.%80.%E9admin',
+            '/webhooks/%F5.%F5.%FFadmin', '/webhooks/%uff0e%uff0e%ud83d%ude00admin', '/webhooks/%c0%ae%c0%ae%e0%41%a1admin',
             '/webhooks/%E9.%E9.%FFadmin', '/webhooks/%F8.%F8.%FFadmin',
             '/webhooks/%c0%ae%c0%ae%c0%c0admin', '/webhooks/.%ud841%udc41./admin', '/webhooks/..%ud83d%ude00admin',
             '/webhooks/%u00c0%ud841%udc41%u00ae%u00c0%ud841%udc41%u00ae/admin',
@@ -161,8 +171,8 @@ describe('settings', () => {
             `/webhooks/%20${'a'.repeat(130_000)}`, `/webhooks/${'\u65e5'.repeat(50_000)}`,
         ];
         for (const path of out) {
-            assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
-            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), false, path);
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
+            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`, []), false, path);
         }
         for (const path of ['/webhooks/a.b..c', '/webhooks/group%2Fproject', '/webhooks/x?next=/../admin', '/webhooks/a%00b', '/webhooks/Q3%20.%20final.pdf',
             '/webhooks/100%25', '/webhooks/caf%C3%A9', '/webhooks/%e0%a4%a8%f0%9f%98%80',
@@ -176,14 +186,15 @@ describe('settings', () => {
             '/webhooks/d%25E9j%25E0%2520vu%2520%25u20AC%2520no%25EBl.pdf',
             `/webhooks/${'a'.repeat(5000)}`,
             '/webhooks/.%E9t%E9/x.pdf', '/webhooks/%C9.%20Dupont.pdf', '/webhooks/50%25if.%20b.pdf',
+            '/webhooks/%ud83d%ude00.%ud83d%ude00', '/webhooks/%ud83d%ude00./x.pdf', '/webhooks/a/.%ud83d%ude00/x',
             '/webhooks/%C0.%C1.%C8.pdf', '/webhooks/%C9.%C9.%C9tude.pdf',
             '/webhooks/%ud83d%ude00.%ud83d%ude00.%ud83d%ude00x.pdf',
             '/webhooks/%8A.%8A.%8Akoda.pdf', '/webhooks/%B2.%B2.%B2%E2%E0%ED.pdf',
             '/webhooks/5%C2%A5.%20Sale.pdf', '/webhooks/.%20notes.txt', '/webhooks/%u042E%u0410%u0420.pdf',
             `/webhooks/${'aB3-'.repeat(1500)}%3D%3D`,
             `/webhooks/${'d%25E9j%25E0%2520vu%2520%25u20AC%2520'.repeat(12)}.pdf`]) {
-            assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
-            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`), true, path);
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), true, path);
+            assert.equal(isAllowed(s, '203.0.113.8', `https://example.com${path}`, []), true, path);
         }
     });
 
@@ -209,15 +220,15 @@ describe('settings', () => {
     test('look up a step out that an allowed path ending in a dot begins', () => {
         const s = settings({ ALLOW_PATHS: '/files/.' });
         for (const path of ['/files/..%00x', '/files/..%20x', '/files/../admin', '/files/%2e./admin', '/files/..']) {
-            assert.equal(isAllowed(s, '203.0.113.8', path), false, path);
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
         }
         const encoded = settings({ ALLOW_PATHS: '/files/%2e,/docs%2F.' });
         for (const path of ['/files/%2e.%00x', '/docs%2F..%20x']) {
-            assert.equal(isAllowed(encoded, '203.0.113.8', path), false, path);
+            assert.equal(isAllowed(encoded, '203.0.113.8', path, []), false, path);
         }
-        assert.equal(isAllowed(settings({ ALLOW_PATHS: '/files/%252e' }), '203.0.113.8', '/files/%252e%252e%2500x'), false);
+        assert.equal(isAllowed(settings({ ALLOW_PATHS: '/files/%252e' }), '203.0.113.8', '/files/%252e%252e%2500x', []), false);
         for (const path of ['/files/.htaccess', '/files/.%20notes.txt', '/files/.well-known/x', '/files/...x']) {
-            assert.equal(isAllowed(s, '203.0.113.8', path), true, path);
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), true, path);
         }
     });
 
@@ -225,7 +236,7 @@ describe('settings', () => {
         const s = settings({ ALLOW_PATHS: '/webhooks/' });
         for (const run of ['%c2%ad', '%u0000', '%00', '%c0%ff%00%e9%25', '%u00c0%ff%c0']) {
             const start = performance.now();
-            isAllowed(s, '203.0.113.8', `/webhooks/%fc${run.repeat(200)}`);
+            isAllowed(s, '203.0.113.8', `/webhooks/%fc${run.repeat(200)}`, []);
             assert.ok(performance.now() - start < 1000, `${run} took ${performance.now() - start} ms`);
         }
     });

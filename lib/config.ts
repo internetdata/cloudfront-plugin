@@ -170,11 +170,11 @@ const UNUSED = [/[\xf5-\xf7\xfe\xff]/g, /[\xf5-\xff]/g];
 // later bytes are later bytes: `%e0%40%ae` is a dot too.
 const NONE = '\\0*[\\0@\\x80\\xc0]';
 const HIGH = '\\0*([\\0\\x01@A\\x80\\x81\\xc0\\xc1])';
-const overlong = (last: string) => new RegExp(
-    `(?:([\\xc0\\xc1])|\\xe0${HIGH}|\\xf0${NONE}${HIGH}|\\xf8(?:${NONE}){2}${HIGH}|\\xfc(?:${NONE}){3}${HIGH})[\\0\\u0102]*(${last})`, 'g');
-const OVERLONG = overlong('[^\\0\\u0102]');
-// And one that checks the last byte alone, so a stray `%c0` behind two dots is left for it to end at.
-const OVERLONG_ALONE = overlong('[\\x80-\\xbf]');
+const overlong = (none: string, high: string, last: string) => new RegExp(
+    `(?:([\\xc0\\xc1])|\\xe0${high}|\\xf0${none}${high}|\\xf8(?:${none}){2}${high}|\\xfc(?:${none}){3}${high})[\\0\\u0102]*(${last})`, 'g');
+const OVERLONG = overlong(NONE, HIGH, '[^\\0\\u0102]');
+// And one that checks every later byte, so a stray `%c0` or `%e0%41` behind two dots is left for a server to end at.
+const OVERLONG_ALONE = overlong('\\0*\\x80', '\\0*([\\x80\\x81])', '[\\x80-\\xbf]');
 
 const UTF8 = new TextDecoder();
 
@@ -233,7 +233,7 @@ function markOf(byte: string): string {
     if (byte < '\xf5') {
         return FIRST;
     }
-    return byte >= '\xf8' && byte <= '\xfd' ? RETIRED : WASTE;
+    return byte < '\xfe' ? RETIRED : WASTE;
 }
 
 /** Text as its bytes in UTF-8, a character each. */
@@ -250,8 +250,10 @@ const asWholeBytes = (codes: number[]) => asBytes(paired(codes).split('').map((h
 // Where each half is decoded alone, one may drop both.
 const isHalf = (code: number) => code >= 0xd800 && code <= 0xdfff;
 const halvesAs = (mark: string) => (codes: number[]) => codes.map((code) => isHalf(code) ? mark : asBytes([code])).join('');
+const asHalfLetters = (codes: number[]) => codes.map((code) => isHalf(code) ? HALF : utf8(String.fromCharCode(code))).join('');
 const asRestLetters = (codes: number[]) => asLetters(codes.filter((code) => !isHalf(code)));
-const WIDE = [asLetters, asBytes, asWholeBytes, halvesAs(HALF), halvesAs(''), asRestLetters];
+const WIDE = [asLetters, asBytes, asWholeBytes, halvesAs(HALF), asHalfLetters];
+const WIDE_REST = [halvesAs(''), asRestLetters];
 
 /** Text with each control character, space and DEL as a NUL. */
 function blank(text: string): string {
@@ -324,14 +326,31 @@ function leadsOut(rest: string): boolean {
  * decoded.
  */
 function readings(text: string, step: RegExp): Map<string, RegExp> {
+    const keep = (target: Map<string, RegExp>, read: string, pattern: RegExp) => {
+        if (!target.has(read) || pattern === DOTS) {
+            target.set(read, pattern);
+        }
+    };
     const plain = shorten(blank(text));
-    const reads = new Set([text, plain]);
-    const wide = [text, plain].flatMap((each) => [each, ...WIDE.map((as) => widen(each, as))]);
-    for (const start of new Set([...new Set(wide)].flatMap((each) => [...dropped(each)]))) {
-        const folded = fold(start);
-        reads.add(folded).add(cutShort(folded, OVERLONG)).add(cutShort(folded, OVERLONG_ALONE));
+    const wide = new Map<string, RegExp>([[text, step], [plain, step]]);
+    for (const each of [text, plain]) {
+        for (const as of WIDE) {
+            keep(wide, widen(each, as), step);
+        }
+        for (const as of WIDE_REST) {
+            keep(wide, widen(each, as), STEP_UP);
+        }
     }
-    const steps = new Map([...reads].flatMap((read) => [read, shorten(blank(read))]).map((read) => [read, step]));
+    const steps = new Map<string, RegExp>([[text, step], [plain, step]]);
+    for (const [each, pattern] of wide) {
+        for (const start of dropped(each)) {
+            const folded = fold(start);
+            for (const read of [folded, cutShort(folded, OVERLONG), cutShort(folded, OVERLONG_ALONE)]) {
+                keep(steps, read, pattern);
+                keep(steps, shorten(blank(read)), pattern);
+            }
+        }
+    }
     for (const read of [...steps.keys()]) {
         const marked = read.replace(STRAYS, (byte, letter?: string) => letter ?? markOf(byte));
         const strayless = shorten(cutSteps(marked).replace(MARKS, ''));
@@ -348,12 +367,32 @@ function readings(text: string, step: RegExp): Map<string, RegExp> {
  * that merges slashes first reads `/admin`. What an allowed path itself holds is the owner's word, so only what follows it
  * is judged, a raw `#` and what comes after it included, since some servers keep one in a path.
  */
-export function isAllowed(settings: Settings, ip: string | undefined, url: string): boolean {
+export function isAllowed(
+    settings: Settings,
+    ip: string | undefined,
+    url: string,
+    headerNames: Iterable<string>,
+): boolean {
+    if (ip !== undefined && inRanges(ip, settings.allowIps)) {
+        return true;
+    }
+    if (settings.allowPaths.length === 0) {
+        return false;
+    }
     const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*/i, '').replace(/\?.*$/s, '');
     // What stands behind its last slash is judged with what follows, since `/files/.` begins `/files/..%00x` too.
-    return settings.allowPaths.some((prefix) => path.startsWith(prefix)
-        && !leadsOut(path.slice(/^.*(?:[/\\]|%2f|%5c)/is.exec(prefix)?.[0].length ?? 0)))
-        || (ip !== undefined && inRanges(ip, settings.allowIps));
+    const allowedPath = settings.allowPaths.some((prefix) => path.startsWith(prefix)
+        && !leadsOut(path.slice(/^.*(?:[/\\]|%2f|%5c)/is.exec(prefix)?.[0].length ?? 0)));
+    if (!allowedPath) {
+        return false;
+    }
+    // Some servers route by one of these headers and read punctuation such as an underscore as a dash.
+    for (const name of headerNames) {
+        if (/^x[^a-z0-9](?:original|rewrite)[^a-z0-9]url$/i.test(name)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // One setting: its text, trimmed, parsed by `parse`, which reports a problem through `fail`.

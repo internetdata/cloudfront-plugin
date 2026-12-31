@@ -34,7 +34,8 @@ async function check(
     request: CloudFrontRequest, context: Pick<Context, 'getRemainingTimeInMillis'>,
 ): Promise<CloudFrontResultResponse | undefined> {
     const { settings, lookUp } = await currentRuntime();
-    if (settings === undefined || lookUp === undefined || isAllowed(settings, request.clientIp, request.uri)) {
+    if (settings === undefined || lookUp === undefined
+        || isAllowed(settings, request.clientIp, request.uri, Object.keys(request.headers))) {
         return undefined;
     }
     const lookup = await within(context.getRemainingTimeInMillis() - SPARE_MS, lookUp(request.clientIp), request.clientIp);

@@ -134,6 +134,8 @@ describe('the viewer request', () => {
         const forged = { 'x-internetdata': '{}', X_InternetData: '{}', 'X.InternetData': '{}' };
         const allowed = await handler(request(VPN, forged, '/health')) as CloudFrontRequest;
         assert.deepEqual([Object.keys(allowed.headers), lookups.length], [[], 0]);
+        const routed = request(VPN, { 'X-Original-URL': '/status' }, '/health');
+        assert.equal((await handler(routed) as CloudFrontResultResponse).status, '403');
     });
 
     test('answers in the time CloudFront gives, whatever TIMEOUT_MS says', async () => {
