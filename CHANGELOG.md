@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.15 - 2026-12-31
+
+### Fixes
+
+- Check visitors when the server can strip an allowed prefix using `X-Script-Name` ([`4253388`](https://github.com/internetdata/cloudfront-plugin/commit/4253388f415450f4bf66157ea6870dfdbd79851d))
+- Check the last part of an allowed prefix for a dot even when it is encoded, without looking up ordinary files deeper in that folder ([`4253388`](https://github.com/internetdata/cloudfront-plugin/commit/4253388f415450f4bf66157ea6870dfdbd79851d))
+
 ## 1.0.14 - 2026-12-31
 
 ### Fixes
