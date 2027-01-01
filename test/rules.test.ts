@@ -233,7 +233,7 @@ describe('settings', () => {
             assert.equal(isAllowed(encoded, '203.0.113.8', path, []), false, path);
         }
         assert.equal(isAllowed(settings({ ALLOW_PATHS: '/files/%252e' }), '203.0.113.8', '/files/%252e%252e%2500x', []), false);
-        for (const path of ['/files/.a/%C9./x.pdf', '/files/v1.2/%C9./x.pdf', '/files/.htaccess', '/files/.%20notes.txt', '/files/.well-known/x', '/files/...x']) {
+        for (const path of ['/files/.a/%C9./x.pdf', '/files/v1.2/%C9./x.pdf', '/files/.htaccess', '/files/.%20notes.txt', '/files/.%20off%25.txt', '/files/.well-known/x', '/files/...x']) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), true, path);
         }
     });
