@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.16 - 2027-01-01
+
+### Fixes
+
+- Check the visitor when an allowed prefix ends in a dot and the server can stop reading the path there. ([`9e1cf9b`](https://github.com/internetdata/cloudfront-plugin/commit/9e1cf9b627bcec6679bfc3f6239ef9c16d4c602f))
+- File names that start with a dot and a space still match, even with a percent sign in the name ([`56a10c1`](https://github.com/internetdata/cloudfront-plugin/commit/56a10c1e0ba4f7a0c8f6673e578b8960d0b432d9))
+
 ## 1.0.15 - 2026-12-31
 
 ### Fixes
