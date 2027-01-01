@@ -297,6 +297,10 @@ function leadsOut(rest: string, partialSegment: boolean): boolean {
     for (let round = 0; round < ROUNDS; round++) {
         const next: [string, RegExp][] = [];
         for (const [long, pattern] of texts) {
+            // Check a real NUL before blank() turns spaces into NULs too. A server may stop at the dot.
+            if (partialSegment && /^(?:\.|%u002e)(?:\0|%u0000)/i.test(long)) {
+                return true;
+            }
             const text = shorten(long);
             for (const [read, step] of readings(text, pattern)) {
                 work += read.length;

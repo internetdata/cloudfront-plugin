@@ -220,7 +220,12 @@ describe('settings', () => {
 
     test('look up a step out that an allowed path ending in a dot begins', () => {
         const s = settings({ ALLOW_PATHS: '/files/., /files/%u002e, /files/v1.' });
-        for (const path of ['/files/%u002e%ud83d%ude00/secret', '/files/.%ud83d%ude00/secret', '/files/..%00x', '/files/..%20x', '/files/../admin', '/files/%2e./admin', '/files/..']) {
+        for (const path of [
+            '/files/.%00x', '/files/.%2500x', '/files/%u002e%00x',
+            '/files/%u002e%ud83d%ude00/secret', '/files/.%ud83d%ude00/secret', '/files/..%00x',
+            '/files/..%20x', '/files/../admin', '/files/%2e./admin',
+            '/files/..',
+        ]) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
         }
         const encoded = settings({ ALLOW_PATHS: '/files/%2e,/docs%2F.' });
