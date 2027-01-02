@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.17 - 2027-01-02
+
+### Fixes
+
+- Check the visitor at a path such as `/assets../admin` when `/assets` is allowed. A server that puts a folder in the prefix's place could open a folder beside it with no check ([`f11d0f9`](https://github.com/internetdata/cloudfront-plugin/commit/f11d0f97a9440e96ba232ebd8b091c436153267d), [`300ffd1`](https://github.com/internetdata/cloudfront-plugin/commit/300ffd182bab6042ffbf38763fd7ee1d725111ea))
+- After an allowed prefix that ends in a dot, check the visitor where a server could stop reading the path behind a space or a stray byte too ([`f11d0f9`](https://github.com/internetdata/cloudfront-plugin/commit/f11d0f97a9440e96ba232ebd8b091c436153267d))
+
 ## 1.0.16 - 2027-01-01
 
 ### Fixes
