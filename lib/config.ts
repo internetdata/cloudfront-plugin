@@ -494,8 +494,8 @@ const FORMS = new Set((
 ).split(' '));
 
 function isForm(part: string): boolean {
-    // `s.as` is a domain, `S.A.S` a form.
-    return FORMS.has(part.toLowerCase().replace(/[.\s]/g, '')) && !/^[^\sA-Z]+\.[^\sA-Z.]+$/.test(part);
+    // `s.as` is a domain. `S.A.S`, `s.r.l` and `b.v` are forms.
+    return FORMS.has(part.toLowerCase().replace(/[.\s]/g, '')) && !/^[^\sA-Z.]+\.[^\sA-Z.]{2,}$/.test(part);
 }
 
 // `Example Inc, Acme Inc`, which is read as one company's name. `Example Hosting, Inc.` is one, and so is a name that a

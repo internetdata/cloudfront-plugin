@@ -98,6 +98,9 @@ describe('settings', () => {
         assert.deepEqual(named('Example.com, S.R.L;'), ['Example.com, S.R.L']);
         assert.deepEqual(named('example.com, example.net, S.R.L; example.org'), ['example.com', 'example.net', 'S.R.L', 'example.org']);
         assert.deepEqual(named('s.as, example.com; example.net'), ['s.as', 'example.com', 'example.net']);
+        for (const form of ['s.r.l', 's.p.a', 's.a', 'b.v', 's.r.l.']) {
+            assert.deepEqual(named(`Example Hosting, ${form}`), [`Example Hosting, ${form}`]);
+        }
         assert.deepEqual(named('Example Hosting, Inc.'), ['Example Hosting, Inc.']);
         assert.deepEqual(named('example.com; Example Hosting, Inc. ;example.net'), ['example.com', 'Example Hosting, Inc.', 'example.net']);
         assert.deepEqual(named('example.com, example.net'), ['example.com', 'example.net']);
