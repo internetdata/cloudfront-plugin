@@ -218,12 +218,23 @@ describe('settings', () => {
         assert.deepEqual(wrong, []);
     });
 
+    test('look up a step out right after an allowed path that ends in a name', () => {
+        const s = settings({ ALLOW_PATHS: '/assets' });
+        for (const path of ['/assets../admin', '/assets..%2Fadmin', '/assets%2e%2e/admin', '/assets/../admin', '/assets..']) {
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
+        }
+        for (const path of ['/assets', '/assets/app.js', '/assets-v2/app.js', '/assets.json', '/assets/caf%C3%A9.png']) {
+            assert.equal(isAllowed(s, '203.0.113.8', path, []), true, path);
+        }
+    });
+
     test('look up a step out that an allowed path ending in a dot begins', () => {
         const s = settings({ ALLOW_PATHS: '/files/., /files/%u002e, /files/v1.' });
         for (const path of [
             '/files/.%00x', '/files/.%2500x', '/files/%u002e%00x',
             '/files/%u002e%ud83d%ude00/secret', '/files/.%ud83d%ude00/secret', '/files/..%00x',
             '/files/..%20x', '/files/../admin', '/files/%2e./admin',
+            '/files/.%C0%80x', '/files/.%80%00x', '/files/.%20%00x', '/files/.%E2%80%8B%00x',
             '/files/..',
         ]) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);

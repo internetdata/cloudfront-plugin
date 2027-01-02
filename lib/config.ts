@@ -139,7 +139,8 @@ export function parseSettings(env: Env): Parsed {
 const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)/;
 // A server can end the path at an encoded NUL. Test it while it is still escaped, since blank() marks
 // spaces with the same byte and a later decoding round can see that mark again.
-const CUT_DOT = /^(?:\.|%2e|%u002e)(?:%00|%u0000)/i;
+// What a server may drop in between, a space, a control or a stray byte, changes nothing of that.
+const CUT_DOT = /^(?:\.|%2e|%u002e)(?:[\x80-\uffff]|%(?:[01][0-9a-f]|20|7f|[89a-f][0-9a-f]|u[0-9a-f]{4}))*(?:%00|%u0000|%c0%80|%e0%80%80)/i;
 // Only the first segment can finish a dot that the configured prefix began.
 const FIRST_DOT = /^\0*\.\0*(?:[/\\;?#]|$)/;
 // A step up alone, for a text read more loosely: `\xc9./x` with its stray byte out is no step in place, nor is `50%if./b`,
@@ -397,7 +398,9 @@ export function isAllowed(
             return false;
         }
         const start = /^.*(?:[/\\]|%2f|%5c)/is.exec(prefix)?.[0].length ?? 0;
-        return !leadsOut(path.slice(start), start < prefix.length);
+        // And what follows alone, since `/assets` before `../admin` is a folder to a server that puts another in its place.
+        return !leadsOut(path.slice(prefix.length), false)
+            && (start === prefix.length || !leadsOut(path.slice(start), true));
     });
     return allowedPath && !routesByHeader(headerNames);
 }
