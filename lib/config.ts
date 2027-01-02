@@ -138,15 +138,20 @@ export function parseSettings(env: Env): Parsed {
 // no end, since `. Notes.txt` steps nowhere.
 // A name that ends in two dots counts too: a server that puts a folder in place of `/assets` reads `/assets../admin` as a step up.
 const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)|[^./\\\0]\0*\.\0*\.\0*(?:[/\\;?#]|$)/;
-// A server can end the path at an encoded NUL. Test it while it is still escaped, since blank() marks
-// spaces with the same byte and a later decoding round can see that mark again.
-// What a server may drop in between, a space, a control or a stray byte, changes nothing of that.
-const CUT_DOT = /^(?:\.|%2e|%u002e)(?:[\x80-\uffff]|%(?:[01][0-9a-f]|20|7f|[89a-f][0-9a-f]|u[0-9a-f]{4}))*(?:%00|%u0000|%c0%80|%e0%80%80)/i;
 // Only the first segment can finish a dot that the configured prefix began.
 const FIRST_DOT = /^\0*\.\0*(?:[/\\;?#]|$)/;
+// A server can also end the path at a NUL, behind that same dot or behind the two dots that end a name: `/files/.%00x`,
+// `/assets/img..%00x`. `blank` marks a space with the same byte, and `/assets/hm..%20a.txt` leads nowhere, so a dot ahead of
+// one counts only in a path that holds an escaped NUL too, in whichever round each of them shows.
+const DOT_ENDED = /^\0*\.\0/;
+const NAME_ENDED = /[^./\\\0]\0*\.\0*\.\0/;
+const LATER_BYTE = '(?:\\x80|%(?:25)*80)';
+// Half of a character past U+FFFF, `%ude00`, is none, though its last byte is zero.
+const ESCAPED_NUL = new RegExp(`%(?:25)*(?:00|u(?!d[89a-f])[0-9a-f]{2}00)|(?:\\xc0|%(?:25)*c0)${LATER_BYTE}|(?:\\xe0|%(?:25)*e0)${LATER_BYTE}{2}`
+    + `|(?:\\xf0|%(?:25)*f0)${LATER_BYTE}{3}|(?:\\xf8|%(?:25)*f8)${LATER_BYTE}{4}|(?:\\xfc|%(?:25)*fc)${LATER_BYTE}{5}`, 'i');
 // A step up alone, for a text read more loosely: `\xc9./x` with its stray byte out is no step in place, nor is `50%if./b`,
 // where `%if` is a slash to a decoder that counts on past F.
-const STEP_UP = /(?:^|[/\\])\0*\.\0*\.\0*(?:[/\\;?#\0]|$)/;
+const STEP_UP = /(?:^|[/\\])\0*\.\0*\.\0*(?:[/\\;?#\0]|$)|[^./\\\0]\0*\.\0*\.\0*(?:[/\\;?#]|$)/;
 const ESCAPE = /%\0*([0-9a-f])\0*([0-9a-f])/gi;
 // `%c0%qf`, as an old decoder reads it that counts on past F.
 const LOOSE_ESCAPE = /%\0*([0-9a-z])\0*([0-9a-z])/gi;
@@ -298,6 +303,8 @@ function leadsOut(rest: string, partialSegment: boolean): boolean {
     // A platform hands over a path's raw bytes as they are or as characters.
     let texts: [string, RegExp][] = [...new Set([rest.replace(/[^\0-\xff]+/gu, utf8), utf8(rest)])].map((text) => [text, DOTS]);
     const seen = new Set<string>();
+    let hasNul = rest.includes('\0');
+    let endsThere = false;
     let work = 0;
     for (let round = 0; round < ROUNDS; round++) {
         const next: [string, RegExp][] = [];
@@ -305,7 +312,9 @@ function leadsOut(rest: string, partialSegment: boolean): boolean {
             const text = shorten(long);
             for (const [read, step] of readings(text, pattern)) {
                 work += read.length;
-                if (work > WORK || step.test(read) || (partialSegment && (FIRST_DOT.test(read) || CUT_DOT.test(read)))) {
+                hasNul ||= ESCAPED_NUL.test(read);
+                endsThere ||= NAME_ENDED.test(read) || (partialSegment && DOT_ENDED.test(read));
+                if (work > WORK || step.test(read) || (hasNul && endsThere) || (partialSegment && FIRST_DOT.test(read))) {
                     return true;
                 }
                 // Without a percent sign, no later round reads it any other way.
