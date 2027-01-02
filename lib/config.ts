@@ -136,7 +136,8 @@ export function parseSettings(env: Env): Parsed {
 // a path itself ends at. A NUL stands here for any control character, space, DEL or stray byte: nothing to one server and
 // the end of the path to another, so any number may stand between two characters and after the last. After a lone dot it is
 // no end, since `. Notes.txt` steps nowhere.
-const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)/;
+// A name that ends in two dots counts too: a server that puts a folder in place of `/assets` reads `/assets../admin` as a step up.
+const DOTS = /(?:^|[/\\])\0*\.\0*(?:\.\0*(?:[/\\;?#\0]|$)|[/\\;?#]|$)|[^./\\\0]\0*\.\0*\.\0*(?:[/\\;?#]|$)/;
 // A server can end the path at an encoded NUL. Test it while it is still escaped, since blank() marks
 // spaces with the same byte and a later decoding round can see that mark again.
 // What a server may drop in between, a space, a control or a stray byte, changes nothing of that.

@@ -220,10 +220,12 @@ describe('settings', () => {
 
     test('look up a step out right after an allowed path that ends in a name', () => {
         const s = settings({ ALLOW_PATHS: '/assets' });
-        for (const path of ['/assets../admin', '/assets..%2Fadmin', '/assets%2e%2e/admin', '/assets/../admin', '/assets..']) {
+        for (const path of ['/assets../admin', '/assets..%2Fadmin', '/assets%2e%2e/admin', '/assets/../admin', '/assets..',
+            '/assets-v2../admin', '/assets/img../admin', '/assets/img%2e%2e/admin', '/assets/img..;/admin']) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), false, path);
         }
-        for (const path of ['/assets', '/assets/app.js', '/assets-v2/app.js', '/assets.json', '/assets/caf%C3%A9.png']) {
+        for (const path of ['/assets', '/assets/app.js', '/assets-v2/app.js', '/assets.json', '/assets/caf%C3%A9.png',
+            '/assets/wait.../a', '/assets/hm..%20a.txt', '/assets/a..b/c']) {
             assert.equal(isAllowed(s, '203.0.113.8', path, []), true, path);
         }
     });
