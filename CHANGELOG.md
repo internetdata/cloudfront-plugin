@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.18 - 2027-01-02
+
+### Fixes
+
+- Take `s.r.l`, `s.p.a` or `b.v` in lowercase behind a company's name in `BLOCK_COMPANIES`, as in `Example Hosting, s.r.l`. It was refused as a wrong setting, and then every visitor got in ([`a1937aa`](https://github.com/internetdata/cloudfront-plugin/commit/a1937aa829c67aabade8f73dd91c6812a37595a5))
+- Check the visitor at more spellings of a path out of `/assets`, such as `/assets/img..%E9/admin` and `/assets/img..%00x` ([`aad1af2`](https://github.com/internetdata/cloudfront-plugin/commit/aad1af2b63b5ede90fa33e7f7f1842c3339fda8e))
+
 ## 1.0.17 - 2027-01-02
 
 ### Fixes
